@@ -9,7 +9,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Generated data (recreated by scripts)
+# Generated data (recreated by make setup).
+# data/claims/, data/bills/ and data/labels/ are COMMITTED: do not ignore them.
 data/cache/
 data/extracted/
 data/history*.csv

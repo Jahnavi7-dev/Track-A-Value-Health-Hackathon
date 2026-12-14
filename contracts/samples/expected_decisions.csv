@@ -1,7 +1,7 @@
 claim_id,decision,rule_id,why
-CLM-9001,APPROVE,R6,meal 567 within 800/day cap
+CLM-9001,APPROVE,R0,meal 567 within 800/day cap; all rules passed
 CLM-9002,REJECT,R6,meal total 950 on 2026-11-05 exceeds 800
-CLM-9003,REJECT,R8,cab at 15:30 not to airport/station
+CLM-9003,REJECT,R8,cab at 15:30 not a night ride (21:01-05:59) and not to airport/station
 CLM-9004,NEEDS_INFO,R10,hotel 5200/night without prior approval ID
 CLM-9005,NEEDS_INFO,R1,employee_id missing on claim form
-CLM-9006,REJECT,R5,same vendor+bill no+date+amount as CLM-9001 (load CLM-9001 first)
+CLM-9006,REJECT,R5,same vendor+bill no+date+amount as CLM-9001; insert_claim stores CLM-9001 first (earlier submitted_on) so BILL-90007 gets is_duplicate=true

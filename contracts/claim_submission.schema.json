@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClaimSubmission",
+  "description": "Request body for POST /claims. The claim form fields plus the bill files. The server assigns claim_id and bill_ids, turns PDFs into text with pdf_to_text(), runs extract_bill(), stores the result with insert_claim() and returns the IDs. Claim form fields may be missing or null (stored as null; R1 then returns NEEDS_INFO); wrong types, bad formats and unknown fields are rejected with 422. Internally the claim is converted to claim.schema.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["submitted_on", "bills"],
+  "properties": {
+    "employee_id":       { "type": ["string", "null"], "pattern": "^EMP-[0-9]{4}$" },
+    "grade":             { "type": ["string", "null"], "enum": ["G1", "G2", "G3", null] },
+    "trip_purpose":      { "type": ["string", "null"] },
+    "travel_start":      { "type": ["string", "null"], "format": "date" },
+    "travel_end":        { "type": ["string", "null"], "format": "date" },
+    "submitted_on":      { "type": "string", "format": "date" },
+    "prior_approval_id": { "type": ["string", "null"] },
+    "bills": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["filename"],
+        "properties": {
+          "filename":   { "type": "string", "minLength": 1, "description": "Original file name, stored as bills.source_file" },
+          "raw_text":   { "type": "string", "description": "Bill text (.txt bills)" },
+          "pdf_base64": { "type": "string", "contentEncoding": "base64", "description": "PDF bills: the file, base64-encoded. The server extracts the text with pdf_to_text()." }
+        },
+        "oneOf": [
+          { "required": ["raw_text"] },
+          { "required": ["pdf_base64"] }
+        ]
+      }
+    }
+  }
+}

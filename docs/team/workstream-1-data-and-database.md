@@ -2,7 +2,7 @@
 
 **Owner:** Member 1 · **Branch:** `data-layer`
 
-Scope: the reimbursement policy, all synthetic data, the sealed test set, and the PostgreSQL layer (schema, constraints, cross-claim SQL, indexes).
+Scope: the reimbursement policy, all synthetic data, the sealed test set, and the PostgreSQL layer (schema, constraints, duplicate handling, cross-claim SQL, indexes).
 
 ---
 
@@ -10,8 +10,9 @@ Scope: the reimbursement policy, all synthetic data, the sealed test set, and th
 
 - **You do not wait for anyone.** Start the moment the repo exists.
 - **Others wait on you for exactly one thing:** the sealed test set. Commit it **by ~11:30**. Member 2 must not tune on real data before that commit exists.
-- You may only edit: `data/`, `scripts/`, `db/`, `src/db/`, `docker-compose.yml`, `policy/`, `DATA.md`, `docs/data_model.md`, `tests/test_queries.py`.
-- You must follow: `contracts/claim.schema.json`, `contracts/interfaces.md` (table names + function signatures).
+- You may only edit: `data/` (except `data/extracted/` and `data/cache/`, which are Member 2's), `scripts/` (except `extract_all.py` and `decide_all.py`, which are Member 2's), `db/`, `src/db/`, `docker-compose.yml`, `policy/`, `DATA.md`, `docs/data_model.md`, `tests/test_queries.py`.
+- Need a change to `.gitignore`, `requirements.txt`, `conftest.py`, `pytest.ini`, an `__init__.py` or the `Makefile`? Ask Member 3.
+- You must follow: `contracts/claim.schema.json`, `contracts/interfaces.md` (table names, function signatures, committed-data rules in §6).
 - Everything synthetic. **No real people, companies or bills.** Fake vendor names, fake GSTINs in the valid format.
 - **Parameterised queries only.** Never build SQL with f-strings.
 
@@ -25,97 +26,135 @@ Scope: the reimbursement policy, all synthetic data, the sealed test set, and th
 - [ ] `docker compose up -d` works. Commit.
 
 ### Task 1.2: Finalise the policy (10:30–10:50)
-- [ ] Review `policy/POLICY.md`. Keep it about 2 pages, rules numbered R1–R13.
+- [ ] Review `policy/POLICY.md`. Keep it about 2 pages, rules numbered R1–R13, R0 = all rules passed. The boundary cases (R3, R4, R6, R7, R8, R11) and the precedence in Section G are already decided; don't change them without telling the team.
 - [ ] Do **not** renumber. If you change a number (e.g. cap ₹800 → something else), tell Member 2 immediately.
 - [ ] Commit: `docs: finalise reimbursement policy v1`.
 
 ### Task 1.3: Generate ~100 claims with bills + labels (10:50–11:30)
-Write `scripts/generate_claims.py` (seeded: `random.seed(SEED)`, `SEED` from env, default 42).
+Write `scripts/generate_claims.py` (seeded: `random.seed(SEED)`, `SEED` from env, default 42). You run it; `make setup` does **not**. Its output is committed.
 
-**How to make labels automatic and correct:** generate each claim **from a scenario**. Pick a scenario first (e.g. "meal over cap"), then build a claim that triggers exactly that rule. The scenario *is* the label. Then hand-check 15–20 of them.
+**How to make labels automatic and correct:** generate each claim **from a scenario**. Pick a scenario first (e.g. "meal over cap"), then build a claim that triggers exactly that rule. The scenario *is* the label. Then hand-check 15–20 of them against the precedence in POLICY.md Section G.
 
 Scenario mix (~100 claims, adjust freely):
 
 | Scenario | Expected | Rule | Count |
 |---|---|---|---|
-| Clean meal / cab / hotel / train | APPROVE | R6/R8/R10/R11 | ~35 |
+| Clean meal / cab / hotel / train | APPROVE | R0 | ~35 |
 | Missing claim form field | NEEDS_INFO | R1 | 6 |
-| Bill missing vendor/date/amount | NEEDS_INFO | R2 | 6 |
-| Bill outside travel dates | REJECT | R3 | 4 |
-| Submitted > 30 days late | REJECT | R4 | 4 |
-| **Duplicate bill** (same as an earlier claim or a history row) | REJECT | R5 | 6 |
+| Bill missing vendor/date/amount, or cab bill missing time | NEEDS_INFO | R2 | 6 |
+| Bill outside travel dates (beyond the inclusive ±1-day window) | REJECT | R3 | 4 |
+| Submitted 31+ days after the latest bill | REJECT | R4 | 4 |
+| **Duplicate bill** (same as an earlier claim, the same claim, or a history row) | REJECT | R5 | 6 |
 | Meal day total > ₹800 (**split over 2+ bills or 2 claims**, so a single-bill check misses it) | REJECT | R6 | 8 |
 | Alcohol on bill | REJECT | R7 | 3 |
-| Cab before 21:00, not airport/station | REJECT | R8 | 5 |
+| Cab at 06:00–21:00, not airport/station | REJECT | R8 | 5 |
 | Cab > ₹1,500 | REJECT | R9 | 3 |
 | Hotel > ₹4,000/night, no approval ID | NEEDS_INFO | R10 | 5 |
 | Hotel > ₹1,000 without GSTIN | NEEDS_INFO | R12 | 4 |
-| Train above grade entitlement | REJECT | R11 | 4 |
+| Train above grade entitlement, no approval ID | REJECT | R11 | 4 |
 | **Unclear total** (subtotal ≠ total, corrected figure) | NEEDS_INFO | R13 | 5 |
+
+**Linked claims and order.** Claims are processed in `(submitted_on, claim_id)` order:
+- **Duplicate pair:** the original gets the earlier `(submitted_on, claim_id)` and its own scenario label; the copy is labelled R5.
+- **Meal split across 2 claims:** the earlier claim is labelled by its own content (usually APPROVE R0, because its total only counts itself, earlier claims and history); the later claim is labelled R6.
+- Give both claims in a pair the same `group_id`. Unlinked claims have an empty `group_id`.
+- When you plant history meals on an employee-day, make sure the labels of current claims on that day include them.
 
 **Messy bills (required by the brief, and they make the error analysis realistic):**
 - Vary formats: `03/11/2026`, `3 Nov 2026`, `2026-11-03`; `Rs 540`, `₹540.00`, `INR 540/-`.
-- Some bills as **PDF** (use `reportlab`), most as `.txt`.
+- Some bills as **PDF** (use `reportlab`), most as `.txt`. For a PDF, write the text you rendered into the claim's `raw_text` at generation time. Member 2's extractor only reads `raw_text`.
 - Typos in vendor names, a missing GSTIN line, a total written twice with different values.
 - Some claims with 2–4 bills.
 
-Output:
-- `data/claims/CLM-XXXX.json`: claim form + bills with `raw_text`, and the `extracted` block left **all null** (Member 2 fills it).
+Output (all committed):
+- `data/claims/CLM-XXXX.json`: claim form + bills with `source_file`, `raw_text`, and the `extracted` block left **all null** (Member 2 fills it). Use IDs below CLM-9001 (9001–9999 are reserved for the mocks).
 - `data/bills/BILL-XXXXX.txt|pdf`
-- `data/labels/all_labels.csv`: `claim_id,decision,rule_id,scenario`
+- `data/labels/all_labels.csv`: `claim_id,decision,rule_id,scenario,group_id`
+
+**Append-only:** after this commit, a generator change may only **add** new claim IDs. Re-running it must reproduce every existing file unchanged.
 
 Commit: `feat(data): seeded claim + bill generator with scenario labels`.
 
 ### Task 1.4: SEAL THE TEST SET (by 11:30, the most important commit of the day)
 Write `scripts/split.py`:
-- [ ] Seeded, **stratified by decision** so the test set has all three classes.
+- [ ] Seeded. **Stratified by scenario first** (each scenario with ≥ 3 claims gets at least 1 test claim), **then by decision**, so the test set has all three classes.
 - [ ] At least **30 claims in test**, the rest in dev (e.g. 35 test / 65 dev).
-- [ ] **Duplicate pairs stay together** (the original and its duplicate go in the same split), otherwise you leak.
-- [ ] Writes `data/labels/dev_labels.csv` and `data/labels/test_labels.csv`, plus `data/split_manifest.json` (claim IDs per split, seed, timestamp).
+- [ ] **Each `group_id` stays in one split** (duplicate pairs and split-meal pairs), otherwise you leak.
+- [ ] Writes `data/labels/dev_labels.csv` and `data/labels/test_labels.csv` (`claim_id,decision,rule_id`), plus `data/split_manifest.json` (seed, claim IDs per split; **no timestamp**, so re-running changes nothing).
+- [ ] Never moves a claim already listed in `split_manifest.json`; new claims are only added.
 - [ ] Commit **only the split** in its own commit: `data: seal test set (seed=42, n_test=35)`. Copy the commit hash into `DATA.md`.
 - [ ] Tell Member 2: "test set sealed at commit abc123. Use dev only."
 
 > After this commit, **never edit test claims or test labels.** Kickoff rules: add **new** claims (new IDs) to both splits, labelled before anyone tunes on them, in a separate commit `data: add kickoff-rule claims (dev+test)`.
 
 ### Task 1.5: Generate 50,000-row claims history (11:30–12:00)
-`scripts/generate_history.py` (seeded):
+`scripts/generate_history.py` (seeded; `make setup` runs it):
 - Columns: `employee_id, claim_date, vendor, bill_number, amount, category` (exactly as the brief).
 - ~500 employees, ~300 vendors, dates across 2 years, realistic amounts per category, **skewed** (some employees claim far more often; this makes indexes matter).
-- Plant **a few rows that duplicate bills in your current claims** (for R5 scenarios) and a few meals on the same employee-day as current claims (for R6 across history).
-- Do **not** commit the CSV (gitignore it); the script recreates it.
+- Plant **a few rows that duplicate bills in your current claims** (for R5 scenarios) and a few meals on the same employee-day as current claims (for R6 across history). Seeded, so the planted rows are identical on every run and the committed labels stay correct.
+- Do **not** commit the CSV (it is gitignored); the script recreates it.
 
 ### Task 1.6: Schema + constraints (12:00–12:45)
-`db/schema.sql`, using the table names in `contracts/interfaces.md`:
+`db/schema.sql`, using the table names in `contracts/interfaces.md` §2:
 - [ ] PKs, FKs (`bills.claim_id → claims`, `decisions.claim_id → claims`, `audit_log.decision_id → decisions`).
-- [ ] CHECK constraints: `amount >= 0`, `category IN (...)`, `decision IN ('APPROVE','REJECT','NEEDS_INFO')`, `grade IN ('G1','G2','G3')`, `travel_end >= travel_start`.
-- [ ] Nullable columns where messy bills can have missing values (vendor/date/amount can be NULL; the rules decide NEEDS_INFO, the DB must not crash).
-- [ ] **Duplicate guard (CORE):** `CREATE UNIQUE INDEX ux_bills_dup ON bills (vendor, bill_number, bill_date, amount) WHERE vendor IS NOT NULL AND bill_number IS NOT NULL;` plus the duplicate lookup across `claims_history`.
-- [ ] **Why relational (README section):** claims → bills → decisions is relational with FKs; cross-claim rules are aggregates (SQL is the natural fit); the unique constraint enforces duplicates in the DB itself. Raw extraction is kept as JSONB in `bills.raw_extracted` (gives document-style flexibility without a second database).
+- [ ] CHECK constraints: `amount >= 0`, `category IN (...)`, `decision IN ('APPROVE','REJECT','NEEDS_INFO')`, `grade IN ('G1','G2','G3')`, `travel_end >= travel_start`, `actor IN ('api','batch')`, `NOT is_duplicate OR duplicate_of IS NOT NULL`.
+- [ ] Nullable columns where messy bills can have missing values (vendor/date/amount/time can be NULL; the rules decide NEEDS_INFO, the DB must not crash).
+- [ ] `bills.raw_text`, `bills.source_file` (so `get_claim` can rebuild the full claim), `bills.is_duplicate boolean NOT NULL DEFAULT false`, `bills.duplicate_of text NULL` (a `BILL-XXXXX` or `HIST-<history_id>`, so no FK).
+- [ ] **Duplicate guard (CORE):**
+  ```sql
+  CREATE UNIQUE INDEX ux_bills_dup ON bills (vendor, bill_number, bill_date, amount)
+    WHERE is_duplicate = false AND vendor IS NOT NULL AND bill_number IS NOT NULL;
+  ```
+  plus the duplicate lookup across `claims_history`.
+- [ ] Sequences for new claim and bill IDs (used by `new_ids` for API claims).
+- [ ] **Why relational (README section):** claims → bills → decisions is relational with FKs; cross-claim rules are aggregates (SQL is the natural fit); the unique index enforces duplicates in the DB itself. Raw extraction is kept as JSONB in `bills.raw_extracted` (gives document-style flexibility without a second database).
 
-`scripts/load.py`: loads claims, bills and history (use `COPY` for the 50K rows, which is fast). On a duplicate conflict at insert: **catch `UniqueViolation`**, keep the bill flagged as a duplicate, and log it. Never crash.
+`scripts/load.py`:
+- Reads the extracted claims from `data/extracted/` (written by Member 2's `scripts/extract_all.py`), sorts them by `(submitted_on, claim_id)`, and inserts each with `insert_claim`. This uses the same duplicate path as the API: a duplicate is stored with `is_duplicate = true`, never crashes, never skipped. Log each duplicate.
+- Loads history with `COPY` (fast).
+- Moves the ID sequences past the highest loaded claim/bill ID.
+- Mocks in `contracts/samples/` are not loaded.
 
-### Task 1.7: Query functions for Member 2 (12:45–13:30)
-`src/db/queries.py`: exactly the signatures in `contracts/interfaces.md` §3.
+### Task 1.7: Query functions for Members 2 and 3 (12:45–13:30)
+`src/db/queries.py`: exactly the signatures in `contracts/interfaces.md` §3 (`get_connection`, `new_ids`, `insert_claim`, `find_duplicate_bill`, `meal_total_for_day`, `get_claim`, `latest_decision`, `list_claim_ids`, `claims_by_employee`, `save_decision`).
+
+**`insert_claim` duplicate flow (CORE):** per bill, in a savepoint:
+1. `find_duplicate_bill` matches `claims_history` → insert with `is_duplicate = true`, `duplicate_of = 'HIST-<id>'`.
+2. Else insert normally. On `UniqueViolation`: roll back to the savepoint, find the original, insert again with `is_duplicate = true`, `duplicate_of = <bill_id>`. This also covers two copies inside one claim.
 
 **Daily meal cap in SQL, not a Python loop (CORE):**
 ```sql
--- meal_total_for_day
-SELECT COALESCE(SUM(b.amount), 0)
-FROM bills b JOIN claims c ON c.claim_id = b.claim_id
-WHERE c.employee_id = %s AND b.bill_date = %s AND b.category = 'meal';
+-- meal_total_for_day(employee_id, day, claim_id)
+SELECT COALESCE(SUM(amount), 0) FROM (
+    SELECT b.amount
+    FROM bills b
+    JOIN claims c   ON c.claim_id = b.claim_id
+    JOIN claims cur ON cur.claim_id = %(claim_id)s
+    WHERE c.employee_id = %(employee_id)s
+      AND b.bill_date = %(day)s
+      AND b.category = 'meal'
+      AND NOT b.is_duplicate
+      AND (c.submitted_on, c.claim_id) <= (cur.submitted_on, cur.claim_id)   -- this claim + earlier ones
+    UNION ALL
+    SELECT h.amount
+    FROM claims_history h
+    WHERE h.employee_id = %(employee_id)s AND h.claim_date = %(day)s AND h.category = 'meal'
+) t;
 ```
-Also provide the window-function version for the report (shows each bill with its day total):
+Earlier claims count whatever their decision was; write this in `docs/data_model.md` (it's listed in `docs/limitations.md`).
+
+Also provide the window-function version for the report (shows each bill with its running day total in processing order):
 ```sql
 SELECT b.bill_id, c.employee_id, b.bill_date, b.amount,
-       SUM(b.amount) OVER (PARTITION BY c.employee_id, b.bill_date) AS day_meal_total
+       SUM(b.amount) OVER (PARTITION BY c.employee_id, b.bill_date
+                           ORDER BY c.submitted_on, c.claim_id) AS running_day_meal_total
 FROM bills b JOIN claims c USING (claim_id)
-WHERE b.category = 'meal';
+WHERE b.category = 'meal' AND NOT b.is_duplicate;
 ```
-Decide (and write in the docs) whether `claims_history` meals also count toward the day cap. Recommended: **yes**, via `UNION ALL`.
 
-`save_decision()`: insert into `decisions` and `audit_log` **inside one transaction** (`with conn.transaction():`). This covers the stretch ACID item for free.
+`save_decision()`: insert into `decisions` and `audit_log` **inside one transaction** (`with conn.transaction():`). `actor` is `'api'` or `'batch'`. This covers the stretch ACID item for free.
 
-- [ ] `tests/test_queries.py` (optional but good): meal total sums across two claims; duplicate found in history.
+- [ ] `tests/test_queries.py` (optional but good): meal total sums across two claims and only counts earlier ones; duplicate found in history; duplicate inside one claim gets `is_duplicate = true`.
 - [ ] **Open PR #1 `data-layer → main` (target 13:30).** Use the PR template. Ask Member 2 to review.
 
 ### Task 1.8: Indexes with EVIDENCE (13:30–15:00)
@@ -124,7 +163,7 @@ The brief: *"Every index … backed by query plans before and after … Indexes 
 Pick the 2–3 queries the system **actually runs**:
 1. `claims_by_employee`: history by employee + date range → composite `(employee_id, claim_date)`, or covering with `INCLUDE (amount, category)`.
 2. `find_duplicate_bill` on history → composite `(vendor, bill_number, claim_date, amount)`.
-3. `meal_total_for_day`: partial index `ON bills (bill_date) WHERE category = 'meal'` **only if** the plan shows it's used.
+3. `meal_total_for_day`: e.g. history `(employee_id, claim_date) WHERE category = 'meal'`, or on bills `(bill_date) WHERE category = 'meal'`, **only if** the plan shows it's used.
 
 For each:
 - [ ] Run `ANALYZE;` then `EXPLAIN (ANALYZE, BUFFERS)` **before**, and save it to `db/plans/q1_before.txt`.
@@ -140,26 +179,26 @@ In `docs/data_model.md`: how you'd partition `claims_history` at **50 million** 
 - Full plus: actually create declarative partitions on the 50K table and show `EXPLAIN` with pruning (`Partitions removed` / only the matching partitions scanned).
 
 ### Task 1.10: Kickoff twist (when announced)
-- [ ] Add R14–R16 to `policy/POLICY.md` (append, never renumber).
-- [ ] Generate new claims exercising them: some to dev, ≥3 to test, labelled, committed **before** Member 2 tunes on them.
+- [ ] Add R14–R16 to `policy/POLICY.md` Section H (append, never renumber) and place each in the Section G precedence.
+- [ ] Generate new claims (new IDs only) exercising them: some to dev, ≥3 to test, labelled, committed **before** Member 2 tunes on them.
 - [ ] **Data-layer change:** write `db/migrations/002_<name>.sql` (e.g. `ALTER TABLE claims ADD COLUMN manager_note text;` + an index only if a query uses it, with a plan). Document in `docs/data_model.md` → "Schema change at kickoff: no rewrite needed because …".
 
 ### Task 1.11: DATA.md (by 16:30)
-Complete `DATA.md`: generation method, seed, sizes, every field, the scenario mix, messy cases, **assumed relationships**, known gaps/biases (e.g. "LLM-friendly bill layouts; real bills are messier"), split method + sealed-commit hash.
+Complete `DATA.md`: generation method, seed, sizes, every field, the scenario mix, messy cases, linked claims and `group_id`, **assumed relationships**, known gaps/biases (e.g. "LLM-friendly bill layouts; real bills are messier"; "PDF raw_text is the generator's text, not extracted from the PDF"), split method (scenario then decision, groups kept together) + sealed-commit hash.
 
 ---
 
 ## 2. Definition of done
 
-- [ ] `docker compose up -d && python scripts/generate_claims.py && python scripts/split.py && python scripts/generate_history.py && python scripts/load.py` works on a fresh clone (Member 3 wraps it in one command)
+- [ ] The committed `data/claims/`, `data/bills/`, `data/labels/` and `data/split_manifest.json` load with `make setup` on a fresh clone. Setup runs: schema → migrations → indexes → `generate_history.py` → `extract_all.py` (M2) → `load.py`. `generate_claims.py` and `split.py` are not part of setup.
 - [ ] Test set sealed in its own early commit, hash recorded in DATA.md
-- [ ] Schema has PKs, FKs, CHECKs, unique duplicate index; load never crashes on duplicates
-- [ ] Meal cap computed in SQL; decision + audit in one transaction
+- [ ] Schema has PKs, FKs, CHECKs, partial unique duplicate index, `is_duplicate`/`duplicate_of`, `raw_text`/`source_file`; load never crashes on duplicates
+- [ ] Meal cap computed in SQL with the processing order; decision + audit in one transaction
 - [ ] 2–3 indexes, each with before/after plans saved in `db/plans/`
 - [ ] `docs/data_model.md` and `DATA.md` written and **match the code**
-- [ ] Your section in README ("Schema and index rationale with query plans" + "Member 1 built: …")
+- [ ] Your README section ("Schema and index rationale with query plans" + "Member 1 built: …") sent to Member 3
 - [ ] Your entry in `AI_USAGE.md` (one time the AI was wrong and how you caught it)
 - [ ] Packages you used sent to Member 3 for `requirements.txt` (pinned)
 
 ## 3. Review topics
-Be able to explain and modify: why the unique index has those 4 columns; what happens on a duplicate insert; why the meal cap is in SQL; read an EXPLAIN plan aloud; why that index and not another; how the split avoids leakage.
+Be able to explain and modify: why the unique index has those 4 columns and why it is partial; what happens on a duplicate insert; why the meal cap is in SQL and why it counts only earlier claims; read an EXPLAIN plan aloud; why that index and not another; how the split avoids leakage (groups).

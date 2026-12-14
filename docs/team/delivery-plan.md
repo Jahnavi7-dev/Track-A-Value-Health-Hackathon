@@ -7,10 +7,10 @@ All three workstreams run in parallel from the start. Hard dependencies: the tes
 | Kickoff | Hear the new rules + data-layer change. Note them in the team chat. | same | same |
 | **by 10:15** | Repository link submitted, collaborators added | Track A confirmed | Invite accepted |
 | 10:15–10:30 | Clone, branch, docker-compose | Clone, branch, LLM key check | Clone, branch, .gitignore, .env.example |
-| 10:30–11:30 | Finalise policy (incl. kickoff rules) → claim generator with scenario labels | Regex extractor (baseline) on mocks | config, logging, FastAPI skeleton |
+| 10:30–11:30 | Finalise policy (incl. kickoff rules) → claim generator with scenario labels + group_id | Regex extractor (baseline) on mocks | config, logging, FastAPI skeleton |
 | **11:30** | **🔒 SEAL TEST SET commit**, tell the team the hash | LLM extractor + cache + fallback | /health, /version, POST /claims (stub engine) |
-| 11:30–13:30 | History 50K → schema + constraints → load → query functions | Rules R1–R13 with fake_db + rule tests | Remaining endpoints, error handling, smoke tests |
-| **13:30** | **PR #1 data-layer** | Review PR #1 | One-command setup script, pinned requirements |
+| 11:30–13:30 | History 50K → schema + constraints → load → query functions | Rules R1–R13 (+ R0 approve) with fake_db + rule tests | Remaining endpoints, error handling, smoke tests |
+| **13:30** | **PR #1 data-layer** | Review PR #1 | Makefile (one-command setup), pinned requirements |
 | 13:30–15:00 | Indexes + EXPLAIN before/after | Rebase on main, switch to the real DB, dev eval | Dockerfile + CI (stretch), docs as you go |
 | **15:00** | Review PR #3 later | **PR #2 engine** | Review PR #2 |
 | 15:00–16:00 | Kickoff data-layer migration, partitioning design | Kickoff rules R14–R16, dev iterations | Rebase, swap stub → real engine |

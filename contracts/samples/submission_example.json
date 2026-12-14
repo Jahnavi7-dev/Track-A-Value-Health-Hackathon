@@ -1,0 +1,15 @@
+{
+  "employee_id": "EMP-0101",
+  "grade": "G1",
+  "trip_purpose": "Client visit, Bengaluru",
+  "travel_start": "2026-11-02",
+  "travel_end": "2026-11-04",
+  "submitted_on": "2026-11-10",
+  "prior_approval_id": null,
+  "bills": [
+    {
+      "filename": "lunch_receipt.txt",
+      "raw_text": "Saravana Bhavan\nBill No: SB-4471\nDate: 03/11/2026 13:20\nMeals x2  540.00\nGST 5%  27.00\nTOTAL  567.00\nGSTIN 29ABCDE1234F1Z5"
+    }
+  ]
+}

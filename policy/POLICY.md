@@ -10,23 +10,23 @@ Company: *Fictional Co. Pvt. Ltd.* (synthetic, no real company). Currency: INR. 
 
 **R1. Complete claim form.** Every claim must state employee ID, grade, trip purpose, travel start date and travel end date. If any is missing, the claim is marked **NEEDS_INFO**.
 
-**R2. Readable bills.** Every bill must show the vendor name, bill date and total amount. If any of these cannot be read, the claim is **NEEDS_INFO**.
+**R2. Readable bills.** Every bill must show the vendor name, bill date and total amount. Cab bills must also show the ride start time. If any of these cannot be read, the claim is **NEEDS_INFO**.
 
-**R3. Bills within the trip.** A bill dated more than 1 day before the travel start or more than 1 day after the travel end is **REJECTED**.
+**R3. Bills within the trip.** A bill may be dated from 1 day before the travel start up to 1 day after the travel end, both days included. A bill dated outside that window is **REJECTED**.
 
-**R4. Submit on time.** Claims must be submitted within 30 days of the latest bill date. Late claims are **REJECTED**.
+**R4. Submit on time.** Claims must be submitted within 30 days of the latest bill date. Exactly 30 days is on time; 31 days or more is late. Late claims are **REJECTED**.
 
-**R5. No duplicate bills.** A bill with the same vendor, bill number, date and amount as a bill already claimed (in this claim, another claim, or past claims history) is **REJECTED** as a duplicate.
+**R5. No duplicate bills.** A bill with the same vendor, bill number, date and amount as a bill already claimed (earlier in this claim, in an earlier claim, or in past claims history) is **REJECTED** as a duplicate. The first copy received is the original; every later copy is the duplicate.
 
 ## Section B: Meals
 
-**R6. Daily meal cap.** Meals are reimbursed up to **₹800 per employee per day**, counting all meal bills for that day across all of the employee's claims. If the day's total exceeds ₹800, the claim is **REJECTED**.
+**R6. Daily meal cap.** Meals are reimbursed up to **₹800 per employee per day**. The day's total counts this claim's meal bills, the meal bills on the employee's **earlier** claims (claims are ordered by submission date, then claim ID) and the employee's meals in past claims history. Duplicate bills are not counted. Earlier bills count whether or not their claim was approved. If the day's total exceeds ₹800, the claim is **REJECTED**; exactly ₹800 is within the cap.
 
-**R7. No alcohol.** Bills that include alcoholic beverages are **REJECTED**.
+**R7. No alcohol.** Bills that include alcoholic beverages are **REJECTED**. A bill that does not show whether alcohol was bought is treated as having none.
 
 ## Section C: Local travel (cabs)
 
-**R8. When cabs are allowed.** Cab fares are reimbursed only for rides starting **after 21:00 (9 pm)**, or for trips **to or from an airport or railway station**. Other cab rides are **REJECTED**.
+**R8. When cabs are allowed.** Cab fares are reimbursed only for night rides, starting **strictly after 21:00 and no later than 05:59** (21:01–05:59; a ride at exactly 21:00 is not a night ride), or for trips **to or from an airport or railway station** at any time. Other cab rides are **REJECTED**.
 
 **R9. Cab ride cap.** A single cab ride above **₹1,500** is **REJECTED**.
 
@@ -38,7 +38,7 @@ Company: *Fictional Co. Pvt. Ltd.* (synthetic, no real company). Currency: INR. 
 
 ## Section E: Train travel
 
-**R11. Train class by grade.** G1 may travel up to **3A**; G2 and G3 up to **2A**. **1A** needs a prior approval ID. Travel above entitlement without approval is **REJECTED**.
+**R11. Train class by grade.** Classes rank **SL < 3A < 2A < 1A**; **CC** counts as 3A and **EC** counts as 2A. G1 may travel up to **3A**; G2 and G3 up to **2A**. With a prior approval ID on the claim form, any class is allowed. Travel above entitlement without approval is **REJECTED**.
 
 ## Section F: Unclear bills
 
@@ -48,9 +48,19 @@ Company: *Fictional Co. Pvt. Ltd.* (synthetic, no real company). Currency: INR. 
 
 ## Section G: How decisions are made
 
-- Every decision cites **exactly one** rule (the highest in precedence: missing information → duplicate → rejections → caps → approvals). All other rules that fired are recorded in the audit log.
-- A claim is **APPROVED** only if no rule above fires.
-- Every decision is stored with an audit record: the rule hits, a hash of the input, who decided (engine/API), and when.
+**R0. All rules passed.** A claim is **APPROVED** only if no other rule fires. An approval always cites R0.
+
+Every decision cites **exactly one** rule, the first that fired in this order:
+
+1. **Unreadable or missing data:** R1, R2, R13 (NEEDS_INFO)
+2. **Duplicate:** R5 (REJECT)
+3. **Rule violations:** R3, R4, R7, R8, R9, R11, R6 (REJECT)
+4. **Missing documents:** R10, R12 (NEEDS_INFO)
+5. **Nothing fired:** R0 (APPROVE)
+
+Why this order: a claim we cannot read cannot be judged, so missing data comes first. A rule violation is final, so it outranks a missing document that could still be supplied.
+
+All other rules that fired are recorded in the audit log. Every decision is stored with an audit record: the rule hits, a hash of the input, who saved it (`api` or `batch`), and when.
 
 ## Section H: Additional rules (v1.1)
 

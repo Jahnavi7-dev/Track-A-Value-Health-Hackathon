@@ -50,11 +50,16 @@ git push --force-with-lease  # only needed after rebase
 Small fixes after merge: keep working on the same branch and open another PR (e.g. "#4 data-layer: kickoff rules").
 
 ## Conflicts
-They should be rare because each person owns different folders. Typical shared files:
-- `requirements.txt` → only Member 3 edits it; the others send their packages.
-- `README.md` → only Member 3 assembles; the others write their section in `docs/sections/member_X.md` and Member 3 pastes it in.
+They should be rare because each person owns different folders (full list: [`contracts/interfaces.md`](contracts/interfaces.md) §1). Shared files:
+- `requirements.txt`, `.gitignore`, `Makefile`, `pytest.ini`, `tests/conftest.py`, every `__init__.py`, `src/config.py` (the one config file) → only Member 3 edits them; the others request changes.
+- `README.md` → only Member 3 assembles; each member sends their section to Member 3, who pastes it in.
 - `docker-compose.yml` → Member 1; Member 3 adds the app service after PR #1 is merged.
+- `scripts/` → Member 1, except `scripts/extract_all.py` and `scripts/decide_all.py` (Member 2).
+- `data/` → Member 1, except `data/extracted/` and `data/cache/` (Member 2, gitignored).
 - `AI_USAGE.md` → each person adds their entry under their own heading; if it conflicts, keep both.
+
+## Committed data
+Generated claims, bills and labels in `data/` are committed; `make setup` loads them and only regenerates the 50K history. Changes to the generator or split may only **add** new claim IDs. Never edit or move an existing claim, and never touch the sealed test set. See [`contracts/interfaces.md`](contracts/interfaces.md) §6.
 
 ## Code freeze
 **The last commit on `main` before 18:00 is what's judged.** Aim for all merges done by 17:00; 17:00–17:45 is only the fresh-clone check + docs fixes.
