@@ -1,26 +1,27 @@
 # Delivery plan
 
-All three workstreams run in parallel from the start. Hard dependencies: the test set is sealed before any tuning; pull requests merge in the order data-layer → engine → api; the final test evaluation runs once, after all merges.
+Times follow the **official day schedule** ([`event-guide.md`](event-guide.md) §3). All three workstreams run in parallel from 10:15.
 
-| Time | Member 1: Data & DB | Member 2: Engine | Member 3: API & Prod |
+**Hard dependencies:**
+- PRs merge in the order data-layer → engine → api, all by ~16:30.
+- **Version T:** the test set is sealed (~11:30) before any tuning, and the final test evaluation runs once, after all merges.
+- **Version O:** the test set is released at 17:00. The predictions file must be on `main` by ~17:15 (first safe file) and in any case before 18:00. **No predictions file = 0 on test performance.**
+
+Where a cell says **T:** / **O:**, do the part for the data version confirmed at kickoff ([`contracts/interfaces.md`](../../contracts/interfaces.md) §0).
+
+| Time (official) | Member 1: Data & DB | Member 2: Engine | Member 3: API & Prod |
 |---|---|---|---|
-| Kickoff | Hear the new rules + data-layer change. Note them in the team chat. | same | same |
-| **by 10:15** | Repository link submitted, collaborators added | Track A confirmed | Invite accepted |
-| 10:15–10:30 | Clone, branch, docker-compose | Clone, branch, LLM key check | Clone, branch, .gitignore, .env.example |
-| 10:30–11:30 | Finalise policy (incl. kickoff rules) → claim generator with scenario labels + group_id | Regex extractor (baseline) on mocks | config, logging, FastAPI skeleton |
-| **11:30** | **🔒 SEAL TEST SET commit**, tell the team the hash | LLM extractor + cache + fallback | /health, /version, POST /claims (stub engine) |
-| 11:30–13:30 | History 50K → schema + constraints → load → query functions | Rules R1–R13 (+ R0 approve) with fake_db + rule tests | Remaining endpoints, error handling, smoke tests |
-| **13:30** | **PR #1 data-layer** | Review PR #1 | Makefile (one-command setup), pinned requirements |
-| 13:30–15:00 | Indexes + EXPLAIN before/after | Rebase on main, switch to the real DB, dev eval | Dockerfile + CI (stretch), docs as you go |
-| **15:00** | Review PR #3 later | **PR #2 engine** | Review PR #2 |
-| 15:00–16:00 | Kickoff data-layer migration, partitioning design | Kickoff rules R14–R16, dev iterations | Rebase, swap stub → real engine |
-| **16:00** | DATA.md, data_model.md | Dev eval final | **PR #3 api** |
-| **16:30** | Send README section | **Final sealed TEST eval, once** → predictions file | docs/ folder |
-| 16:30–17:15 | AI_USAGE entry, check docs match code | evaluation.md + error analysis | Assemble README, deploy (optional) |
-| **17:30** | ← all: **fresh-clone check** → | | Run it, fix only blockers |
-| **17:55** | Last push to `main` | | |
-| **18:00** | 🧊 Code freeze | | |
+| **08:30–09:00** Registration, check-in | Laptop on, Docker running, GitHub logged in | same | same |
+| **09:00–09:45** Welcome, tracks, rules, **new requirement announced** | Note the new rules + data-layer change **word for word**; post them in the team chat | Note anything about the test set, the scoring script and the submission template | **Ask the coordinator: Version O or T?** Post the answer; set `DATA_VERSION` |
+| **09:45–10:15** Dev data released; repo created; link submitted | Owner creates the repo (**O:** from the starter template, then copy in our `contracts/`, `docs/team/`, `CONTRIBUTING.md`, `AI_USAGE.md`, `.github/`), adds members, submits the link **by 10:15**. Clone, branch, docker-compose. **O:** look at the provided data | Clone, branch, LLM key check. **O:** read their policy, dev labels and submission template | Accept invite, clone, branch, `.gitignore`, `.env.example` (**O:** merge into the template's) |
+| **10:15** Track locked | | | |
+| **10:15–13:00** Build | Policy (**T:** finalise ours; **O:** commit theirs + rule mapping with M2). **T:** generator → **🔒 SEAL TEST SET by ~11:30** → history 50K. **O:** import loaders → dev claims committed (~11:00) → data-quality check. Then schema + constraints → load → query functions. **PR #1 data-layer by ~13:00** | Regex extractor (baseline) on mocks → LLM extractor + cache + fallback → rules with `fake_db` + rule tests (**O:** their numbering) | config, logging, FastAPI skeleton (stub engine) → /health, /version, POST /claims → remaining endpoints, error handling, smoke tests → Makefile, pinned requirements |
+| **13:00–13:45** Lunch | Stagger it: one person always committing. Commit before leaving the laptop | Review + merge PR #1 (before or after your lunch) | |
+| **13:45–17:00** Build | Indexes + EXPLAIN before/after → kickoff migration (+ kickoff claims) → partitioning design → `docs/data_model.md` (**T:** + `DATA.md`; **O:** + data-quality findings). Review PR #3. Send README section by 16:45. AI_USAGE entry | Rebase on main, real DB, rest of rules → **PR #2 engine ~15:15** → kickoff rules, dev eval + iterations → `predict.py` **dry run on dev by 16:30** → **T:** final sealed test eval **once**, after all merges (~16:30) → predictions committed. `docs/evaluation.md` draft | Review PR #2 → swap stub → real engine → **PR #3 api ~16:15** → docs/ folder → Dockerfile + CI (stretch) → assemble README |
+| **~16:30** | ← **all PRs merged** → | | |
+| **17:00** **Unlabelled test set released** (Version O) | **O:** copy the test set into `data/provided/test/` as received; check the import | **O:** `LLM_PROVIDER=none make predict` → validate → commit inputs + predictions → PR #4 → **merged by ~17:15** | **O:** review PR #4 **immediately** (row count, template format) |
+| **17:00–17:45** | Check docs match code; fix only blockers | **O:** LLM run → if it validates, PR #5 by ~17:40, else keep the regex file. Finish `docs/evaluation.md` | **Fresh-clone check** (T: ~17:00; O: right after PR #4 merges): `make setup && make test && make run`, predictions file on `main` |
+| **by 17:50** | ← last push to `main` → | | |
+| **18:00** | 🧊 **Code freeze** | | |
 
-**Lunch:** stagger it so at least one person is always committing. Commit before you leave your laptop.
-
-**If you fall behind:** cut STRETCH items first (partitioning, Docker/CI, deploy, pgvector). Never cut: sealed test set, rule tests, health/version, README, docs that match the code.
+**If you fall behind:** cut STRETCH items first (partitioning, Docker/CI, deploy, pgvector). Never cut: the predictions file (both versions), the sealed test set (T), the data-quality check (O), rule tests, health/version, README, docs that match the code.

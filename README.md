@@ -7,8 +7,9 @@ Automated review of employee expense claims. The system reads bills (meals, cabs
 | | |
 |---|---|
 | **Deployed URL** | _not deployed_ <!-- replace with live URL if deployed --> |
-| **Metric** | Decision accuracy on a sealed test set (≥30 claims), reported next to a baseline |
-| **Stack** | Python 3.11 · PostgreSQL 16 · FastAPI · LLM-based extraction with regex fallback (regex only by default) |
+| **Metric** | Decision accuracy on the test set. **Version O:** the organisers' hidden-label test set, scored by their script. **Version T:** our sealed test set (≥30 claims). Reported next to a baseline on dev |
+| **Data version** | _O or T, confirmed at kickoff_ <!-- set to the version in use; see contracts/interfaces.md §0 --> |
+| **Stack** | Python 3.10+ · PostgreSQL 16 · FastAPI · LLM-based extraction with regex fallback (regex only by default) |
 | **Team** | Member 1 · Member 2 · Member 3 (see [Team and ownership](#team-and-ownership)) |
 
 ---
@@ -39,18 +40,18 @@ Extraction ── LLM → JSON (schema-validated, cached)
 PostgreSQL ── claims · bills · claims_history (50K rows)
    │          duplicates flagged at insert (is_duplicate) by a partial unique index
    ▼
-Rule engine ─ one function per policy rule (R1–R13), read-only
+Rule engine ─ one function per policy rule (rule IDs of the policy in use), read-only
    │          cross-claim daily meal cap evaluated in SQL
    ▼
-Decision (R0 = all rules passed) + audit record, saved by the caller in one transaction
+Decision (rule ID + one-line reason) + audit record, saved by the caller in one transaction
    │
    ▼
 REST API (FastAPI)
 ```
 
 - **Level 1: Extract.** Vendor, date, time, amount, category and GST number are pulled from each bill's text into one JSON record per claim ([`contracts/claim.schema.json`](contracts/claim.schema.json)). Claims arrive through the API as [`contracts/claim_submission.schema.json`](contracts/claim_submission.schema.json).
-- **Level 2: Decide.** Each rule in [`policy/POLICY.md`](policy/POLICY.md) is a deterministic check. When several rules fire, a fixed precedence order selects the cited rule: missing data → duplicate → rule violations → missing documents → R0 approve ([`contracts/interfaces.md`](contracts/interfaces.md) §4). The daily meal cap is a SQL aggregate over this claim, the employee's earlier claims and history. Duplicate bills are caught by a partial unique index and stored with `is_duplicate = true`, so R5 rejects them without a crash.
-- **Level 3: Ship.** Evaluated on a dev set and a sealed test set against a baseline, wrapped in a documented, tested API.
+- **Level 2: Decide.** Each rule in [`policy/POLICY.md`](policy/POLICY.md) is a deterministic check. The policy is ours (R0–R13) under Version T, and the organisers' policy with their rule numbering under Version O. When several rules fire, a fixed precedence order selects the cited rule: missing data → duplicate → rule violations → missing documents → approve ([`contracts/interfaces.md`](contracts/interfaces.md) §4). The daily meal cap is a SQL aggregate over this claim, the employee's earlier claims and history. Duplicate bills are caught by a partial unique index and stored with `is_duplicate = true`, so R5 rejects them without a crash.
+- **Level 3: Ship.** Evaluated on the dev set against a baseline (Version T: also on our sealed test set). Predictions for the test set are committed (Version O: the set released at 17:00, in the organisers' template format). Wrapped in a documented, tested API.
 
 Why this split: deterministic rules give correct rule citations, can be unit-tested, and are explainable to a finance reviewer. The LLM is used only where it adds value, reading unstructured bills.
 
@@ -60,20 +61,24 @@ Why this split: deterministic rules give correct rule citations, can be unit-tes
 
 ## How to run
 
-**Requirements:** Python 3.11, Docker, Git, `make`.
+**Requirements:** Python 3.10+, Docker, Git, `make`.
+
+<!-- Version O: replace the clone URL below with the repo created from the starter template -->
 
 ```bash
 git clone https://github.com/Jahnavi7-dev/Track-A-Value-Health-Hackathon.git
 cd Track-A-Value-Health-Hackathon
-cp .env.example .env          # LLM_PROVIDER=none (regex only) by default; set gemini/groq/ollama + key to use an LLM
-make setup                    # start Postgres, create schema, regenerate the 50K history, extract + load the committed claims
+cp .env.example .env          # LLM_PROVIDER=none (regex only) by default; DATA_VERSION=O|T
+make setup                    # Postgres + schema, then the data for DATA_VERSION (see below), extract, load
 make run                      # API on http://localhost:8000  (OpenAPI docs at /docs)
 make test                     # all automated tests
 make decide                   # decide every claim and store decisions (actor='batch')
 make eval                     # accuracy on the dev set (read-only)
+make predict                  # test-set predictions file (read-only)
 ```
 
-Generated claims, bills and labels are committed in `data/`; `make setup` loads them and never regenerates them.
+- **Version T:** generated claims, bills and labels are committed in `data/`; `make setup` loads them and only regenerates the 50K history (seeded).
+- **Version O:** the organisers' claims, bills, dev labels, history and (from 17:00) test set are committed as received in `data/provided/`; `make setup` imports and loads them.
 
 <!-- Member 3: keep these commands in sync with the Makefile -->
 
@@ -88,13 +93,21 @@ Generated claims, bills and labels are committed in `data/`; `make setup` loads 
 | Baseline (regex + single-bill rules, no SQL rules) | – | – |
 | **Expense Claim Checker** | – | – |
 
-### Sealed test set (n = __)
+### Test set
+**Version T: sealed test set (n = __)**
+
 | System | Decision accuracy | Rule-citation accuracy |
 |---|---|---|
 | Baseline | – | – |
 | **Expense Claim Checker** | – | – |
 
-Predictions: [`predictions/test_predictions.csv`](predictions/), CSV with header `claim_id,decision,rule_id`, one row per sealed test claim (`R0` for every APPROVE). Full evaluation and error analysis: [`docs/evaluation.md`](docs/evaluation.md).
+**Version O:** the test labels stay with the judges; the score comes from the organisers' scoring script. We report dev results only.
+
+**Predictions file:**
+- **Version T:** [`predictions/test_predictions.csv`](predictions/), CSV with header `claim_id,decision,rule_id`, one row per sealed test claim (`R0` for every APPROVE).
+- **Version O:** the file in the organisers' submission-template format for the test set released at 17:00 <!-- path + columns -->.
+
+Full evaluation and error analysis: [`docs/evaluation.md`](docs/evaluation.md).
 
 ---
 
@@ -108,7 +121,7 @@ Predictions: [`predictions/test_predictions.csv`](predictions/), CSV with header
 | `bills` | one row per bill, FK to claims; raw text, extracted fields, `is_duplicate`, `duplicate_of` |
 | `decisions` | decision, rule ID, reason, model version |
 | `audit_log` | trace of every decision (rule hits, input hash, actor `api`/`batch`) |
-| `claims_history` | 50,000 synthetic past claims |
+| `claims_history` | 50,000 past claims (Version T: synthetic; Version O: provided) |
 
 | Query | Index | Plan before → after |
 |---|---|---|
@@ -130,11 +143,12 @@ See [`docs/limitations.md`](docs/limitations.md).
 
 ```
 contracts/            shared data formats and interfaces (claim, claim submission, decision, DB functions)
-policy/POLICY.md      reimbursement policy with numbered rules (R0 = all rules passed)
-data/                 generated claims, bills, labels (committed); history, extracted, cache (gitignored)
+policy/POLICY.md      reimbursement policy with numbered rules (ours under T; the organisers' under O)
+data/                 claims, bills, labels (committed); provided/ (O: organisers' files as received);
+                      history (T), extracted, cache (gitignored)
 db/                   schema, indexes, migrations, query plans
-scripts/              data generation, split, history, extract_all, load, decide_all
-Makefile              setup, run, test, decide, eval
+scripts/              T: generation, split, history · O: import_provided, check_data · both: extract_all, load, decide_all, predict
+Makefile              setup, run, test, decide, eval, predict
 src/
   db/                 database access (parameterised queries)
   extract/            LLM and regex extraction
@@ -143,9 +157,9 @@ src/
   eval/               evaluation
   api/                FastAPI application
 tests/                automated tests
-predictions/          predictions for the sealed test set
+predictions/          test-set predictions (T: our format; O: the organisers' template)
 docs/                 architecture, data model, API, evaluation, runbook, limitations
-DATA.md               data sources, generation, split
+DATA.md               data generation and split (Version T only)
 AI_USAGE.md           AI tools used and where they were wrong
 CONTRIBUTING.md       branching, pull requests, merge order, file ownership
 ```
@@ -162,7 +176,7 @@ CONTRIBUTING.md       branching, pull requests, merge order, file ownership
 | [Evaluation](docs/evaluation.md) | metric, baseline, results, error analysis |
 | [Runbook](docs/runbook.md) | setup, operation, troubleshooting |
 | [Known limitations](docs/limitations.md) | where the system fails and why |
-| [DATA.md](DATA.md) | data generation, fields, gaps, sealed split |
+| [DATA.md](DATA.md) | data generation, fields, gaps, sealed split (Version T only; under O the provided data is described in the data model) |
 | [AI_USAGE.md](AI_USAGE.md) | AI tools used, three documented agent mistakes |
 
 ---
@@ -171,8 +185,8 @@ CONTRIBUTING.md       branching, pull requests, merge order, file ownership
 
 | Member | Workstream | Built |
 |---|---|---|
-| Member 1 (`@github`) | [Data & Database](docs/team/workstream-1-data-and-database.md) | policy, synthetic data, sealed split, schema, cross-claim SQL, indexes |
-| Member 2 (`@github`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | extraction, rule engine, baseline, batch extract/decide, evaluation, rule tests |
+| Member 1 (`@github`) | [Data & Database](docs/team/workstream-1-data-and-database.md) | policy, data (T: synthetic data + sealed split; O: loaders + data-quality check), schema, cross-claim SQL, indexes |
+| Member 2 (`@github`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | extraction, rule engine, baseline, batch extract/decide, evaluation, test predictions, rule tests |
 | Member 3 (`@github`) | [API & Production](docs/team/workstream-3-api-and-production.md) | API, configuration, logging, test setup, Makefile, CI, documentation |
 
-Workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · Delivery plan: [docs/team/delivery-plan.md](docs/team/delivery-plan.md) · Submission checklist: [docs/team/submission-checklist.md](docs/team/submission-checklist.md)
+Workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · Event guide: [docs/team/event-guide.md](docs/team/event-guide.md) · Delivery plan: [docs/team/delivery-plan.md](docs/team/delivery-plan.md) · Submission checklist: [docs/team/submission-checklist.md](docs/team/submission-checklist.md)
