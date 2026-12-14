@@ -488,9 +488,9 @@ class FakeGenaiClient:
 
     def _generate(self, model, contents, config):
         self.configs.append(config)
-        if FakeGenaiClient.reject_all_thinking and config.thinking_config is not None:
+        if FakeGenaiClient.always_400 or (FakeGenaiClient.reject_all_thinking and config.thinking_config is not None):
             raise genai_errors.ClientError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
-                                                          "message": "Thinking is not supported by this model."}})
+                                                          "message": FakeGenaiClient.message_400}})
         parts = [SimpleNamespace(text="thinking...", thought=True), SimpleNamespace(text=json.dumps(GOOD), thought=None)]
         return SimpleNamespace(candidates=[SimpleNamespace(content=SimpleNamespace(parts=parts))])
 
@@ -500,6 +500,8 @@ def fake_genai(monkeypatch):
     from google import genai
     FakeGenaiClient.instances = []
     FakeGenaiClient.reject_all_thinking = False
+    FakeGenaiClient.always_400 = False
+    FakeGenaiClient.message_400 = "Thinking is not supported by this model."
     monkeypatch.setattr(genai, "Client", FakeGenaiClient)
     monkeypatch.setattr(ex, "_NO_THINKING_CONFIG", set())
     return FakeGenaiClient
@@ -514,12 +516,56 @@ def test_gemini_call_uses_timeout_and_minimal_thinking(fake_genai, model, budget
     assert json.loads(text) == GOOD                                            # thought parts ignored
 
 
-def test_gemini_model_rejecting_thinking_is_called_without_it(fake_genai):
+def test_gemini_call_signals_a_rejected_thinking_setting_and_remembers_the_model(fake_genai):
+    """The Gemini call itself doesn't retry: it remembers the model and signals the retry loop."""
     fake_genai.reject_all_thinking = True
-    assert json.loads(ex._call_llm("prompt", "gemini", "old-model", "key")) == GOOD
-    assert [c.thinking_config is None for c in fake_genai.instances[0].configs] == [False, True]
-    ex._call_llm("prompt", "gemini", "old-model", "key")                       # remembered: no failing call
-    assert [c.thinking_config is None for c in fake_genai.instances[1].configs] == [True]
+    with pytest.raises(ex.ThinkingConfigRejected):
+        ex._call_llm("prompt", "gemini", "old-model", "key")
+    assert "old-model" in ex._NO_THINKING_CONFIG
+    assert json.loads(ex._call_llm("prompt", "gemini", "old-model", "key")) == GOOD   # no setting now
+    assert [c.thinking_config is None for client in fake_genai.instances for c in client.configs] == [False, True]
+
+
+def all_configs(fake_genai):
+    return [c for client in fake_genai.instances for c in client.configs]
+
+
+def test_bare_400_to_a_thinking_request_retries_once_without_it(llm, fake_genai, monkeypatch, clock, caplog):
+    """What gemini-3.5-flash-lite really does: a bare 400 with no mention of thinking.
+
+    The retry without the setting goes through the retry loop, so it waits for its own rate-limiter slot.
+    """
+    monkeypatch.setenv("LLM_MODEL", "gemini-3.5-flash-lite")   # LLM_RPM default 5: slots 12 s apart
+    fake_genai.reject_all_thinking = True
+    fake_genai.message_400 = "Request contains an invalid argument."
+    with caplog.at_level(logging.INFO, logger="src.extract.extract"):
+        assert ex.extract_bill(BILL) == GOOD
+    assert [c.thinking_config is None for c in all_configs(fake_genai)] == [False, True]
+    assert clock.rate_waits == [12.0]          # the retry took a limiter slot
+    assert clock.sleeps == []                  # and no backoff
+    assert "gemini-3.5-flash-lite" in ex._NO_THINKING_CONFIG
+    assert any("extraction_thinking_config_dropped" in r.getMessage() for r in caplog.records)
+    assert fallback_messages(caplog) == []
+
+    ex.extract_bill(BILL + "\n")                # another bill: remembered, one call, no setting
+    assert [c.thinking_config is None for c in all_configs(fake_genai)] == [False, True, True]
+    fake_genai.reject_all_thinking = False                         # a model that accepts the setting
+    ex._call_llm("prompt", "gemini", "gemini-2.5-flash", "key")   # other models unaffected
+    assert all_configs(fake_genai)[-1].thinking_config.thinking_budget == 0
+
+
+def test_bare_400_without_thinking_too_retries_only_once_then_falls_back(llm, fake_genai, monkeypatch, sleeps, clock):
+    """A 400 that isn't about thinking: exactly one retry without it, then the regex fallback.
+
+    `llm` sets provider/key/cache; the real _call_llm runs against the fake Gemini client.
+    """
+    fake_genai.always_400 = True
+    fake_genai.message_400 = "Request contains an invalid argument."
+    assert ex.extract_bill(BILL) == extract_bill_regex(BILL)
+    configs = [c for client in fake_genai.instances for c in client.configs]
+    assert [c.thinking_config is None for c in configs] == [False, True]      # 2 calls, no more
+    assert sleeps == []
+    assert clock.rate_waits == [12.0]                                         # both calls took a slot
 
 
 def test_model_comes_from_env_not_hard_coded(llm, monkeypatch):

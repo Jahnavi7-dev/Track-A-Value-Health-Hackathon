@@ -240,6 +240,12 @@ class InvalidOutput(ValueError):
     """The provider answered, but not with a valid extracted block."""
 
 
+class ThinkingConfigRejected(Exception):
+    """A model answered 400 to a request with a thinking setting. The model is now remembered in
+    _NO_THINKING_CONFIG, so the retry loop's next attempt (which takes its own rate-limiter slot)
+    goes without the setting. Raised at most once per model."""
+
+
 def _suggested_delay(exc: BaseException) -> float | None:
     """Seconds the provider asks us to wait before retrying (429), or None if it doesn't say.
 
@@ -353,11 +359,14 @@ def _gemini_text(prompt: str, model: str, api_key: str) -> str:
     try:
         return generate(with_thinking=True)
     except Exception as exc:
-        # A model without thinking support answers 400 mentioning it: remember and call without.
-        if _status_code(exc) == 400 and "thinking" in str(exc).lower():
+        # Any 400 to a request that carried a thinking setting: remember to send none for this model and let
+        # the retry loop try again, so the retry takes a rate-limiter slot like every other call. Gemini 3.x
+        # answers a bare "400 Request contains an invalid argument" to thinking_budget=0. If the retry
+        # without the setting fails too, that error is handled like any other (a 400: fall back).
+        if _status_code(exc) == 400:
             _NO_THINKING_CONFIG.add(model)
-            logger.info("extraction_thinking_config_unsupported model=%s", model)
-            return generate(with_thinking=False)
+            logger.info("extraction_thinking_config_dropped model=%s error=%s", model, type(exc).__name__)
+            raise ThinkingConfigRejected(model) from exc
         raise
 
 
@@ -468,6 +477,8 @@ def _llm_extract(raw_text: str, provider: str, model: str, secret: str, sha: str
         limiter.acquire()
         try:
             text = _call_llm(prompt, provider, model, secret)
+        except ThinkingConfigRejected:
+            continue  # once per model: the next attempt goes without the setting, after its own slot
         except Exception as exc:
             status = _status_code(exc)
             suggested = _suggested_delay(exc) if status == 429 else None
