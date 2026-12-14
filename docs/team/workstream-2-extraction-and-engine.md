@@ -1,12 +1,12 @@
-# Member 2: Extraction & Decision Engine
+# Workstream 2: Extraction & Decision Engine
 
-**Name:** ________________ **GitHub:** ________________ **Branch:** `engine`
+**Owner:** Member 2 · **Branch:** `engine`
 
-You own the "AI" part: reading bills, applying the policy, making the decision, and proving how well it works. The biggest scoring block (Results 35%) and Evaluation & error analysis (20%) come mostly from your work.
+Scope: bill extraction (LLM + regex fallback), the rule engine, the baseline, evaluation on dev and sealed test sets, and rule unit tests.
 
 ---
 
-## 0. Before you start (read once)
+## 0. Working agreements
 
 - **You do not wait for Member 1.** Start immediately with the 6 mock claims in `contracts/samples/` (expected answers in `expected_decisions.csv`).
 - **One hard rule:** you may run anything on mocks and on the **dev** set. You may **not** open, read or evaluate on `data/labels/test_labels.csv` until the final evaluation (after all merges, ~16:30). Don't even print it. Judges check commit history.
@@ -19,8 +19,7 @@ You own the "AI" part: reading bills, applying the policy, making the decision, 
 ## 1. Task list (in order)
 
 ### Task 2.1: Setup (10:15–10:30)
-- [ ] Clone the official repo, `git checkout -b engine`.
-- [ ] Copy `contracts/samples/` in if Member 1 hasn't yet (same files; no conflict if identical).
+- [ ] Clone the repository and create the branch: `git checkout -b engine`.
 - [ ] Check your LLM access works: free tier (Gemini / Groq) or a local model through Ollama. The key goes in `.env` (never committed).
 
 ### Task 2.2: Baseline extractor (regex) (10:30–11:15)
@@ -113,5 +112,5 @@ Sections: metric definition · baseline · results table (dev + test, system vs 
 - [ ] Your `AI_USAGE.md` entry (e.g. "the agent's prompt let the LLM decide approve/reject; we caught it when citations didn't match the policy")
 - [ ] Packages sent to Member 3 (pinned)
 
-## 3. Face-to-face prep
-Be ready to: explain why the LLM only extracts; add a new rule live in 5 minutes; explain the precedence order; walk through one wrong test prediction and its cause; explain why the test set was never used for tuning.
+## 3. Review topics
+Be able to: explain why the LLM only extracts; add a new rule live in 5 minutes; explain the precedence order; walk through one wrong test prediction and its cause; explain why the test set was never used for tuning.

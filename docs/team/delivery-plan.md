@@ -1,10 +1,12 @@
-# Day timeline (all three in parallel)
+# Delivery plan
+
+All three workstreams run in parallel from the start. Hard dependencies: the test set is sealed before any tuning; pull requests merge in the order data-layer → engine → api; the final test evaluation runs once, after all merges.
 
 | Time | Member 1: Data & DB | Member 2: Engine | Member 3: API & Prod |
 |---|---|---|---|
 | Kickoff | Hear the new rules + data-layer change. Note them in the team chat. | same | same |
-| **by 10:15** | **Owner creates the repo from the template, submits the link, adds collaborators** | Pick Track A | Accept invite |
-| 10:15–10:30 | Clone, branch, copy contracts + policy, docker-compose | Clone, branch, LLM key check | Clone, branch, .gitignore, .env.example |
+| **by 10:15** | Repository link submitted, collaborators added | Track A confirmed | Invite accepted |
+| 10:15–10:30 | Clone, branch, docker-compose | Clone, branch, LLM key check | Clone, branch, .gitignore, .env.example |
 | 10:30–11:30 | Finalise policy (incl. kickoff rules) → claim generator with scenario labels | Regex extractor (baseline) on mocks | config, logging, FastAPI skeleton |
 | **11:30** | **🔒 SEAL TEST SET commit**, tell the team the hash | LLM extractor + cache + fallback | /health, /version, POST /claims (stub engine) |
 | 11:30–13:30 | History 50K → schema + constraints → load → query functions | Rules R1–R13 with fake_db + rule tests | Remaining endpoints, error handling, smoke tests |

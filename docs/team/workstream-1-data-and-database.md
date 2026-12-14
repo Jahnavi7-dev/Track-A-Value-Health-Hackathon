@@ -1,12 +1,12 @@
-# Member 1: Data & Database
+# Workstream 1: Data & Database
 
-**Name:** ________________ **GitHub:** ________________ **Branch:** `data-layer`
+**Owner:** Member 1 · **Branch:** `data-layer`
 
-You own the foundation: the policy, all synthetic data, the sealed test set, and everything inside PostgreSQL. Two of the four scoring criteria (Results: "how sound the split is"; Approach: "realistic data … schema, index and storage choices justified") depend heavily on your work.
+Scope: the reimbursement policy, all synthetic data, the sealed test set, and the PostgreSQL layer (schema, constraints, cross-claim SQL, indexes).
 
 ---
 
-## 0. Before you start (read once)
+## 0. Working agreements
 
 - **You do not wait for anyone.** Start the moment the repo exists.
 - **Others wait on you for exactly one thing:** the sealed test set. Commit it **by ~11:30**. Member 2 must not tune on real data before that commit exists.
@@ -20,13 +20,12 @@ You own the foundation: the policy, all synthetic data, the sealed test set, and
 ## 1. Task list (do them in this order)
 
 ### Task 1.1: Repo setup (10:15–10:30)
-- [ ] Clone the official repo (created by the owner from the starter template). `git checkout -b data-layer`
-- [ ] Copy `contracts/` and `policy/` from this planning repo into it. Commit: `chore: add contracts and policy draft`.
+- [ ] Clone the repository and create the branch: `git checkout -b data-layer`
 - [ ] `docker-compose.yml` with a `postgres:16` service, credentials from env (`${POSTGRES_PASSWORD}`), a named volume, port 5432, and a healthcheck (`pg_isready`).
 - [ ] `docker compose up -d` works. Commit.
 
 ### Task 1.2: Finalise the policy (10:30–10:50)
-- [ ] Rename `policy/POLICY_DRAFT.md` → `policy/POLICY.md`. Keep it about 2 pages, rules numbered R1–R13 (from the draft).
+- [ ] Review `policy/POLICY.md`. Keep it about 2 pages, rules numbered R1–R13.
 - [ ] Do **not** renumber. If you change a number (e.g. cap ₹800 → something else), tell Member 2 immediately.
 - [ ] Commit: `docs: finalise reimbursement policy v1`.
 
@@ -146,7 +145,7 @@ In `docs/data_model.md`: how you'd partition `claims_history` at **50 million** 
 - [ ] **Data-layer change:** write `db/migrations/002_<name>.sql` (e.g. `ALTER TABLE claims ADD COLUMN manager_note text;` + an index only if a query uses it, with a plan). Document in `docs/data_model.md` → "Schema change at kickoff: no rewrite needed because …".
 
 ### Task 1.11: DATA.md (by 16:30)
-Use `docs/templates/DATA_TEMPLATE.md`: generation method, seed, sizes, every field, the scenario mix, messy cases, **assumed relationships**, known gaps/biases (e.g. "LLM-friendly bill layouts; real bills are messier"), split method + sealed-commit hash.
+Complete `DATA.md`: generation method, seed, sizes, every field, the scenario mix, messy cases, **assumed relationships**, known gaps/biases (e.g. "LLM-friendly bill layouts; real bills are messier"), split method + sealed-commit hash.
 
 ---
 
@@ -162,5 +161,5 @@ Use `docs/templates/DATA_TEMPLATE.md`: generation method, seed, sizes, every fie
 - [ ] Your entry in `AI_USAGE.md` (one time the AI was wrong and how you caught it)
 - [ ] Packages you used sent to Member 3 for `requirements.txt` (pinned)
 
-## 3. What you will be asked in the face-to-face round
-Be ready to explain and live-edit: why the unique index has those 4 columns; what happens on a duplicate insert; why the meal cap is in SQL; read an EXPLAIN plan aloud; why that index and not another; how the split avoids leakage.
+## 3. Review topics
+Be able to explain and modify: why the unique index has those 4 columns; what happens on a duplicate insert; why the meal cap is in SQL; read an EXPLAIN plan aloud; why that index and not another; how the split avoids leakage.

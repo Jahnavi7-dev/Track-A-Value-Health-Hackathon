@@ -1,4 +1,6 @@
-# Submission checklist (Track A brief: "Submission requirements" 1–10)
+# Submission checklist
+
+Mapped to the Track A brief, "Submission requirements" 1–10.
 
 | # | Requirement (from the brief) | Owner | Done |
 |---|---|---|---|

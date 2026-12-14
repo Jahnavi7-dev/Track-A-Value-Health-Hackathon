@@ -1,12 +1,12 @@
-# Member 3: API & Production
+# Workstream 3: API & Production
 
-**Name:** ________________ **GitHub:** ________________ **Branch:** `api`
+**Owner:** Member 3 · **Branch:** `api`
 
-You turn our pieces into something "a ValueHealth engineer could pick up and run on Monday". Code quality, documentation & reproducibility is 20% of the score and is almost all yours, and every CORE production item in the brief is on your list. You are also the **integrator**: the final README and the fresh-clone check are yours.
+Scope: the REST API, configuration, logging, tests, one-command setup, CI, the `docs/` folder, and final integration (README and fresh-clone verification).
 
 ---
 
-## 0. Before you start (read once)
+## 0. Working agreements
 
 - **You do not wait for anyone.** Build the API against a **stub** `decide()` that returns a fixed decision matching `contracts/decision.schema.json`. Swap in the real one after PR #2 is merged.
 - You may only edit: `src/api/`, `src/config.py`, `tests/test_api*.py`, `Dockerfile`, `.github/`, `requirements.txt`, `.env.example`, `.gitignore`, `scripts/setup.sh` (or `Makefile`), `README.md`, `docs/architecture.md`, `docs/api.md`, `docs/runbook.md`, `docs/limitations.md`.
@@ -18,7 +18,7 @@ You turn our pieces into something "a ValueHealth engineer could pick up and run
 ## 1. Task list (in order)
 
 ### Task 3.1: Skeleton + config (10:15–11:00)
-- [ ] Clone the official repo, `git checkout -b api`.
+- [ ] Clone the repository and create the branch: `git checkout -b api`.
 - [ ] `.gitignore`: `.env`, `__pycache__/`, `data/cache/`, `data/history*.csv`, `*.pyc`, `.venv/`.
 - [ ] `.env.example` with **every** variable from interfaces.md §5, values blank or dummy. Commit it.
 - [ ] `src/config.py`: reads env vars (`pydantic-settings` or `os.environ`), with clear errors if a required one is missing.
@@ -92,5 +92,5 @@ If anything fails, fix it before 18:00. **Last commit must be before 18:00 on `m
 - [ ] Stretch: Dockerfile + CI, deployed URL
 - [ ] Your `AI_USAGE.md` entry
 
-## 3. Face-to-face prep
-Be ready to: add a new endpoint live; explain how `/version` gets the SHA; show how a bad request is handled; explain the setup script line by line; explain how secrets are kept out of git.
+## 3. Review topics
+Be able to: add a new endpoint live; explain how `/version` gets the SHA; show how a bad request is handled; explain the setup script line by line; explain how secrets are kept out of git.

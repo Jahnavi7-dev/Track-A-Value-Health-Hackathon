@@ -4,9 +4,7 @@
 
 ---
 
-## 1. Folder layout of the submission repo (inside the organisers' starter template)
-
-If the starter template already has its own folders, **keep theirs** and map ours onto them. Do not fight the template.
+## 1. Folder layout
 
 ```
 docker-compose.yml          M1   postgres (+ app service added by M3)

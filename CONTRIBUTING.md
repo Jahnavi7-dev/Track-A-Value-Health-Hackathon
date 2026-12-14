@@ -1,14 +1,20 @@
-# Git workflow
+# Contributing
 
-## Setup on the day (repo owner: whoever creates the repo, call them the "owner")
+## Branches and ownership
 
-1. **By 10:15:** go to the organisers' starter template on GitHub → **Use this template → Create a new repository**. Make it Public, or Private and shared with the ValueHealth reviewers, as the brief says. Submit the link in the team form.
-2. Add the other two as collaborators: repo → **Settings → Collaborators → Add people** → enter their GitHub username → they **accept the email invite** (or via github.com/notifications). Do this at 10:15, not later.
-3. Each member clones it on their own laptop, logged in to **their own GitHub account** (`git config user.name` / `user.email` must be yours, or your commits won't count as yours).
+| Branch | Owner | Workstream |
+|---|---|---|
+| `data-layer` | Member 1 | [Data & Database](docs/team/workstream-1-data-and-database.md) |
+| `engine` | Member 2 | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) |
+| `api` | Member 3 | [API & Production](docs/team/workstream-3-api-and-production.md) |
+
+`main` only changes through reviewed pull requests. Each member commits from their own GitHub account.
+
+## Setup
 
 ```bash
-git clone https://github.com/<owner>/<repo>.git
-cd <repo>
+git clone https://github.com/Jahnavi7-dev/Track-A-Value-Health-Hackathon.git
+cd Track-A-Value-Health-Hackathon
 git config user.name "Your Name"
 git config user.email "the-email-on-your-github-account"
 git checkout -b <your-branch>      # data-layer | engine | api
@@ -50,5 +56,5 @@ They should be rare because each person owns different folders. Typical shared f
 - `docker-compose.yml` → Member 1; Member 3 adds the app service after PR #1 is merged.
 - `AI_USAGE.md` → each person adds their entry under their own heading; if it conflicts, keep both.
 
-## Freeze
+## Code freeze
 **The last commit on `main` before 18:00 is what's judged.** Aim for all merges done by 17:00; 17:00–17:45 is only the fresh-clone check + docs fixes.

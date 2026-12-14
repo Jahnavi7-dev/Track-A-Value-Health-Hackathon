@@ -1,8 +1,6 @@
-# Travel & Expense Reimbursement Policy: DRAFT
+# Travel & Expense Reimbursement Policy
 
-> Owner: **Member 1** finalises this on the day (keep it about 2 pages). Rule IDs are fixed; Member 2's code uses them.
-> Rules R6, R8 and R10 use the examples given in the Track A brief. The rest are our own; change numbers if you like, but tell Member 2.
-> The kickoff twist adds 2–3 rules: append them as **R14, R15, R16**. Never renumber existing rules.
+**Version 1.0** · Rule IDs are stable and referenced by the decision engine. New rules are appended (R14, R15, …); existing rules are never renumbered.
 
 Company: *Fictional Co. Pvt. Ltd.* (synthetic, no real company). Currency: INR. Grades: **G1** (associate), **G2** (senior), **G3** (manager and above).
 
@@ -54,10 +52,6 @@ Company: *Fictional Co. Pvt. Ltd.* (synthetic, no real company). Currency: INR. 
 - A claim is **APPROVED** only if no rule above fires.
 - Every decision is stored with an audit record: the rule hits, a hash of the input, who decided (engine/API), and when.
 
-## Section H: Kickoff additions (fill in on the day)
+## Section H: Additional rules (v1.1)
 
-**R14.** _(e.g. Weekend claims need a manager note → NEEDS_INFO without one)_
-
-**R15.** _…_
-
-**R16.** _…_
+<!-- Append new rules here as R14, R15, R16. -->
