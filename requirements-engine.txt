@@ -1,0 +1,6 @@
+# Member 2 (engine) packages for requirements.txt. Pinned; all support Python 3.10+.
+jsonschema==4.25.1     # validate LLM output and decisions against contracts/*.schema.json
+pdfplumber==0.11.11    # pdf_to_text() for API uploads and Version O provided PDFs
+pytest==8.4.2          # tests/test_rules.py
+google-genai==1.47.0   # LLM SDK for LLM_PROVIDER=gemini (LLM_PROVIDER=none needs no SDK)
+# psycopg comes from Member 1's list (decide() reads the DB through src/db/queries.py)
