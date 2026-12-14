@@ -19,7 +19,8 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = ROOT / ".env"
 LLM_PROVIDERS = ("none", "gemini", "groq", "ollama")
-DEFAULT_LLM_CONCURRENCY = 4  # parallel LLM calls; low enough for free-tier rate limits
+DEFAULT_LLM_CONCURRENCY = 2  # parallel LLM calls
+DEFAULT_LLM_RPM = 5          # LLM calls per minute, shared by all threads (Gemini free tier: 5)
 
 
 def load_env(path: Path | str = ENV_FILE) -> bool:
@@ -40,27 +41,23 @@ class Settings:
     llm_model: str
     log_level: str
     llm_concurrency: int = DEFAULT_LLM_CONCURRENCY
+    llm_rpm: int = DEFAULT_LLM_RPM
 
     def __repr__(self) -> str:  # never show the API key in logs or tracebacks
         return (
             f"Settings(llm_provider={self.llm_provider!r}, llm_model={self.llm_model!r}, "
             f"llm_api_key={'<set>' if self.llm_api_key else '<empty>'}, log_level={self.log_level!r}, "
-            f"llm_concurrency={self.llm_concurrency})"
+            f"llm_concurrency={self.llm_concurrency}, llm_rpm={self.llm_rpm})"
         )
 
 
 def get_settings() -> Settings:
     """Read settings from the environment on every call, so changes take effect immediately.
 
-    Raises ValueError with a clear message for an unknown LLM_PROVIDER or a bad LLM_CONCURRENCY.
+    Raises ValueError with a clear message for an unknown LLM_PROVIDER or a bad LLM_CONCURRENCY / LLM_RPM.
     """
-    raw_concurrency = os.environ.get("LLM_CONCURRENCY", "").strip()
-    try:
-        concurrency = int(raw_concurrency) if raw_concurrency else DEFAULT_LLM_CONCURRENCY
-    except ValueError:
-        concurrency = 0
-    if concurrency < 1:
-        raise ValueError(f"LLM_CONCURRENCY={raw_concurrency!r} must be a whole number >= 1")
+    concurrency = _positive_int("LLM_CONCURRENCY", DEFAULT_LLM_CONCURRENCY)
+    rpm = _positive_int("LLM_RPM", DEFAULT_LLM_RPM)
     provider = os.environ.get("LLM_PROVIDER", "none").strip().lower() or "none"
     if provider not in LLM_PROVIDERS:
         raise ValueError(f"LLM_PROVIDER={provider!r} is not one of {', '.join(LLM_PROVIDERS)}")
@@ -70,4 +67,16 @@ def get_settings() -> Settings:
         llm_model=os.environ.get("LLM_MODEL", "").strip(),
         log_level=os.environ.get("LOG_LEVEL", "INFO").strip().upper() or "INFO",
         llm_concurrency=concurrency,
+        llm_rpm=rpm,
     )
+
+
+def _positive_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    try:
+        value = int(raw) if raw else default
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise ValueError(f"{name}={raw!r} must be a whole number >= 1")
+    return value

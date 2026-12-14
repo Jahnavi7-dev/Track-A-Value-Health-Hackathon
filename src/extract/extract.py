@@ -2,8 +2,12 @@
 
 - LLM_PROVIDER=none: the regex extractor directly.
 - Otherwise: cache -> LLM (JSON only) -> normalise -> validate against the schema.
+- Every provider call (retries included) first takes a slot from one rate limiter shared by all
+  threads: at most LLM_RPM calls per minute, spaced 60/LLM_RPM seconds apart.
 - Failures (each logged; the final fallback is a WARNING "extraction_fallback" with the reason):
-    * HTTP 429 / 503 (rate limit, overloaded): up to 2 retries, waiting 2 s then 5 s
+    * HTTP 429 with a suggested retry delay <= 60 s: wait that long once (all threads pause), retry;
+      a longer suggestion, or a second such 429, falls back
+    * HTTP 429 without a suggestion, or 503: up to 2 retries, waiting 2 s then 5 s
     * invalid JSON or schema-invalid output:   1 retry
     * timeout (TIMEOUT_SECONDS) or any other error: no retry
   then the regex extractor.
@@ -32,7 +36,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from src.config import DEFAULT_LLM_CONCURRENCY, get_settings
+from src.config import DEFAULT_LLM_CONCURRENCY, DEFAULT_LLM_RPM, get_settings
 from src.extract.regex_extract import (
     _ALCOHOL_RE,
     _CURRENCY_AMOUNT_RE,
@@ -68,7 +72,10 @@ TIMEOUT_SECONDS = 30                 # every provider call, Gemini included
 RETRYABLE_STATUS = frozenset({429, 503})
 BACKOFF_SECONDS = (2, 5)             # waits before retry 1 and retry 2 on 429/503
 INVALID_OUTPUT_RETRIES = 1           # invalid JSON / schema: one more try
-_sleep = time.sleep                  # tests replace this
+MAX_SUGGESTED_WAIT_SECONDS = 60      # a 429 asking for a longer wait falls back instead
+_sleep = time.sleep                  # backoff / suggested waits; tests replace this
+_rate_sleep = time.sleep             # rate-limiter waits; tests replace this
+_clock = time.monotonic              # tests replace this
 
 PROMPT_TEMPLATE = """You extract fields from one expense bill. Return JSON ONLY: one object with exactly these keys and nothing else.
 
@@ -233,6 +240,75 @@ class InvalidOutput(ValueError):
     """The provider answered, but not with a valid extracted block."""
 
 
+def _suggested_delay(exc: BaseException) -> float | None:
+    """Seconds the provider asks us to wait before retrying (429), or None if it doesn't say.
+
+    Gemini: RetryInfo.retryDelay ("52s") in the error details, else "Please retry in 52.27s" in the
+    message. Groq (urllib HTTPError): the Retry-After header.
+    """
+    details = getattr(exc, "details", None)
+    if isinstance(details, dict):
+        for item in (details.get("error") or {}).get("details") or []:
+            if isinstance(item, dict) and "RetryInfo" in str(item.get("@type", "")):
+                m = re.fullmatch(r"\s*([\d.]+)s\s*", str(item.get("retryDelay", "")))
+                if m:
+                    return float(m.group(1))
+    m = re.search(r"retry in ([\d.]+)\s*s", str(getattr(exc, "message", None) or exc), re.IGNORECASE)
+    if m:
+        return float(m.group(1))
+    headers = getattr(exc, "headers", None)
+    retry_after = headers.get("Retry-After") if headers is not None else None
+    try:
+        return float(retry_after) if retry_after is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+# --------------------------------------------------------------------------- rate limiter
+
+class RateLimiter:
+    """At most `rpm` call starts per minute across all threads, spaced 60/rpm seconds apart.
+
+    Spacing (rather than bursts within a window) keeps us under per-minute quotas even when
+    the provider counts minutes differently from us.
+    """
+
+    def __init__(self, rpm: int) -> None:
+        self.rpm = rpm
+        self.interval = 60.0 / rpm
+        self._next = float("-inf")  # first call goes straight away
+        self._lock = threading.Lock()
+
+    def acquire(self) -> float:
+        """Block until this caller's slot; return the seconds waited."""
+        with self._lock:
+            now = _clock()
+            start = max(now, self._next)
+            self._next = start + self.interval
+        wait = start - now
+        if wait > 0:
+            _rate_sleep(wait)  # outside the lock: other threads can book their slots meanwhile
+        return wait
+
+    def defer(self, seconds: float) -> None:
+        """No call (from any thread) starts within the next `seconds`: the provider asked us to wait."""
+        with self._lock:
+            self._next = max(self._next, _clock() + seconds)
+
+
+_limiter: RateLimiter | None = None
+_limiter_lock = threading.Lock()
+
+
+def _get_limiter(rpm: int) -> RateLimiter:
+    """The process-wide limiter; rebuilt only if LLM_RPM changes."""
+    global _limiter
+    with _limiter_lock:
+        if _limiter is None or _limiter.rpm != rpm:
+            _limiter = RateLimiter(rpm)
+        return _limiter
+
+
 # --------------------------------------------------------------------------- LLM call
 
 def _post_json(url: str, body: dict, headers: dict) -> dict:
@@ -380,18 +456,31 @@ def _describe(exc: BaseException, secret: str) -> str:
 
 # --------------------------------------------------------------------------- extraction
 
-def _llm_extract(raw_text: str, provider: str, model: str, secret: str, sha: str) -> dict:
-    """Call the LLM with the retry policy; return a validated block or raise the last error."""
+def _llm_extract(raw_text: str, provider: str, model: str, secret: str, sha: str, limiter: RateLimiter) -> dict:
+    """Call the LLM with the rate limit and retry policy; return a validated block or raise the last error."""
     prompt = PROMPT_TEMPLATE.format(bill=raw_text)
     backoffs = list(BACKOFF_SECONDS)
     invalid_retries = INVALID_OUTPUT_RETRIES
+    waited_as_asked = False
     attempt = 0
     while True:
         attempt += 1
+        limiter.acquire()
         try:
             text = _call_llm(prompt, provider, model, secret)
         except Exception as exc:
-            if _status_code(exc) in RETRYABLE_STATUS and backoffs:
+            status = _status_code(exc)
+            suggested = _suggested_delay(exc) if status == 429 else None
+            if suggested is not None:
+                if waited_as_asked or suggested > MAX_SUGGESTED_WAIT_SECONDS:
+                    raise  # already waited once, or asked to wait too long: fall back
+                waited_as_asked = True
+                limiter.defer(suggested)  # every thread pauses: the quota is shared
+                logger.warning("extraction_retry sha=%s provider=%s attempt=%d wait=%.1fs (provider asked) error=%s",
+                               sha, provider, attempt, suggested, _describe(exc, secret))
+                _sleep(suggested)
+                continue
+            if status in RETRYABLE_STATUS and backoffs:
                 wait = backoffs.pop(0)
                 logger.warning("extraction_retry sha=%s provider=%s attempt=%d wait=%ss error=%s",
                                sha, provider, attempt, wait, _describe(exc, secret))
@@ -433,7 +522,7 @@ def extract_bill(raw_text: str) -> dict:
             logger.debug("extraction_cache_hit sha=%s", sha)
             return cached
 
-        extracted = _llm_extract(raw_text, provider, model, secret, sha)
+        extracted = _llm_extract(raw_text, provider, model, secret, sha, _get_limiter(settings.llm_rpm))
         _write_cache(raw_text, provider, model, extracted)
         return extracted
     except Exception as exc:  # timeout, 429/503 after retries, invalid output, unknown provider, empty key, ...

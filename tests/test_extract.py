@@ -296,12 +296,38 @@ def server_error(code=503):
     return cls(code, {"error": {"code": code, "message": "This model is currently experiencing high demand.", "status": status}})
 
 
+class FakeClock:
+    """Thread-safe fake monotonic clock; sleeping advances it instantly."""
+
+    def __init__(self):
+        self.t = 1000.0
+        self.lock = threading.Lock()
+
+    def now(self):
+        with self.lock:
+            return self.t
+
+    def advance(self, seconds):
+        with self.lock:
+            self.t += seconds
+
+
 @pytest.fixture(autouse=True)
-def sleeps(monkeypatch):
-    """Backoff waits are recorded, not slept."""
-    waited = []
-    monkeypatch.setattr(ex, "_sleep", waited.append)
-    return waited
+def clock(monkeypatch):
+    """Fake time for the module: backoff waits and rate-limiter waits are recorded, not slept."""
+    c = FakeClock()
+    c.sleeps, c.rate_waits = [], []
+    monkeypatch.setattr(ex, "_clock", c.now)
+    monkeypatch.setattr(ex, "_sleep", lambda s: (c.sleeps.append(s), c.advance(s)))
+    monkeypatch.setattr(ex, "_rate_sleep", lambda s: (c.rate_waits.append(s), c.advance(s)))
+    monkeypatch.setattr(ex, "_limiter", None)  # a fresh limiter per test
+    return c
+
+
+@pytest.fixture
+def sleeps(clock):
+    """Backoff / provider-asked waits (not rate-limiter spacing)."""
+    return clock.sleeps
 
 
 def fallback_messages(caplog):
@@ -501,3 +527,126 @@ def test_model_comes_from_env_not_hard_coded(llm, monkeypatch):
     fake = llm(json.dumps(GOOD))
     ex.extract_bill(BILL)
     assert fake.calls[0]["model"] == "gemini-2.5-flash-lite"
+
+
+# =========================================================================== rate limiter + provider-asked waits
+
+def quota_error(retry_delay=None, message_delay=None):
+    """A Gemini 429 like the real one: RetryInfo in details and/or 'Please retry in Ns' in the message."""
+    message = "You exceeded your current quota." + (f"\nPlease retry in {message_delay}s." if message_delay else "")
+    details = [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": f"{retry_delay}s"}] if retry_delay else []
+    return genai_errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                                                    "message": message, "details": details}})
+
+
+# --------------------------------------------------------------------------- suggested delay parsing
+
+@pytest.mark.parametrize("exc, expected", [
+    (quota_error(retry_delay=52), 52.0),
+    (quota_error(retry_delay="1.5"), 1.5),
+    (quota_error(message_delay=57.65), 57.65),          # no RetryInfo: read the message
+    (quota_error(), None),
+    (server_error(503), None),
+])
+def test_suggested_delay(exc, expected):
+    assert ex._suggested_delay(exc) == expected
+
+
+def test_suggested_delay_from_retry_after_header():
+    import urllib.error
+    exc = urllib.error.HTTPError("https://x", 429, "Too Many Requests", {"Retry-After": "7"}, None)
+    assert ex._suggested_delay(exc) == 7.0
+
+
+# --------------------------------------------------------------------------- 429 with a suggested delay
+
+def test_429_with_short_suggested_delay_waits_once_then_succeeds(llm, sleeps, caplog):
+    fake = llm(quota_error(retry_delay=30), json.dumps(GOOD))
+    with caplog.at_level(logging.WARNING, logger="src.extract.extract"):
+        assert ex.extract_bill(BILL) == GOOD
+    assert len(fake.calls) == 2 and sleeps == [30.0]
+    assert any("wait=30.0s (provider asked)" in r.getMessage() for r in caplog.records)
+
+
+def test_429_suggested_delay_exactly_60s_is_waited(llm, sleeps):
+    llm(quota_error(retry_delay=60), json.dumps(GOOD))
+    assert ex.extract_bill(BILL) == GOOD and sleeps == [60.0]
+
+
+def test_429_with_long_suggested_delay_falls_back_without_waiting(llm, tmp_path, sleeps, caplog):
+    fake = llm(quota_error(retry_delay=61), json.dumps(GOOD))
+    with caplog.at_level(logging.WARNING, logger="src.extract.extract"):
+        assert ex.extract_bill(BILL) == extract_bill_regex(BILL)
+    assert len(fake.calls) == 1 and sleeps == []
+    msgs = fallback_messages(caplog)
+    assert len(msgs) == 1 and "(429)" in msgs[0]
+    assert not cache_file(tmp_path / "cache", BILL).exists()
+
+
+def test_429_suggested_delay_is_waited_only_once(llm, sleeps):
+    fake = llm(quota_error(retry_delay=10), quota_error(retry_delay=10), json.dumps(GOOD))
+    assert ex.extract_bill(BILL) == extract_bill_regex(BILL)
+    assert len(fake.calls) == 2 and sleeps == [10.0]
+
+
+def test_429_pauses_every_thread(llm, clock):
+    """After a 429 asking for 30 s, the shared limiter starts no call (from any thread) for 30 s."""
+    limiter = ex._get_limiter(5)
+    t0 = clock.now()
+    limiter.defer(30)
+    limiter.acquire()
+    assert clock.now() - t0 >= 30
+
+
+# --------------------------------------------------------------------------- the limiter itself
+
+def test_limiter_spaces_calls_60_over_rpm(clock):
+    limiter = ex.RateLimiter(5)                       # 12 s apart
+    starts = []
+    for _ in range(4):
+        limiter.acquire()
+        starts.append(clock.now())
+    assert [b - a for a, b in zip(starts, starts[1:])] == [12.0, 12.0, 12.0]
+    assert clock.rate_waits == [12.0, 12.0, 12.0]     # the first call didn't wait
+
+
+def test_limiter_does_not_wait_when_calls_are_already_slow(clock):
+    limiter = ex.RateLimiter(60)                      # 1 s apart
+    limiter.acquire()
+    clock.advance(5)                                  # the call itself took 5 s
+    assert limiter.acquire() == 0 and clock.rate_waits == []
+
+
+def test_every_call_including_retries_takes_a_slot(llm, monkeypatch, clock):
+    monkeypatch.setenv("LLM_RPM", "6")                # 10 s apart
+    llm(server_error(503), json.dumps(GOOD))
+    ex.extract_bill(BILL)
+    # call 1 at t0; backoff 2 s; call 2 had to wait the remaining 8 s of its 10 s slot
+    assert clock.sleeps == [2] and clock.rate_waits == [8.0]
+
+
+def test_limiter_is_shared_by_all_threads_real_time(llm, monkeypatch):
+    """Real clock, real threads: with LLM_RPM=600 no two calls start less than 0.1 s apart."""
+    monkeypatch.setattr(ex, "_clock", time.monotonic)
+    monkeypatch.setattr(ex, "_rate_sleep", time.sleep)
+    monkeypatch.setenv("LLM_RPM", "600")
+    monkeypatch.setenv("LLM_CONCURRENCY", "4")
+    starts, lock = [], threading.Lock()
+
+    def fast(prompt, provider, model, api_key):
+        with lock:
+            starts.append(time.monotonic())
+        return json.dumps({**GOOD, "vendor": prompt.split("<<<\n", 1)[1].split("\n", 1)[0]})
+
+    monkeypatch.setattr(ex, "_call_llm", fast)
+    vendors = [f"Vendor {i}" for i in range(6)]
+    out = ex.extract_claim(bill_claim("CLM-0001", vendors))
+    assert [b["extracted"]["vendor"] for b in out["bills"]] == vendors
+    starts.sort()
+    assert min(b - a for a, b in zip(starts, starts[1:])) >= 0.095
+
+
+def test_limiter_follows_llm_rpm_changes(monkeypatch):
+    assert ex._get_limiter(5).interval == 12.0
+    assert ex._get_limiter(30).interval == 2.0
+    assert ex._get_limiter(30) is ex._get_limiter(30)
