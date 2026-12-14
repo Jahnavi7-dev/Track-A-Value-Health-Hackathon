@@ -21,6 +21,18 @@ def _load_mock_claims() -> dict[str, dict]:
 MOCK_CLAIMS = _load_mock_claims()
 
 
+@pytest.fixture(autouse=True)
+def _no_real_llm(monkeypatch):
+    """Every test starts with LLM_PROVIDER=none and no key, whatever the developer's .env says.
+
+    src/config.py loads .env into os.environ at import; without this, a test that forgets to set
+    the provider could call the real API with the real key. Tests that need a provider set it.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "none")
+    monkeypatch.setenv("LLM_API_KEY", "")
+    monkeypatch.setenv("LLM_MODEL", "")
+
+
 @pytest.fixture
 def mock_claims() -> list[dict]:
     """All mock claims in (submitted_on, claim_id) order, the processing order in interfaces.md §2."""

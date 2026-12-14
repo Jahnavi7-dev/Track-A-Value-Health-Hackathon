@@ -31,7 +31,8 @@ def test_contract_samples_match_exactly(mock_claim):
 def test_output_has_exactly_the_schema_keys_and_validates(text):
     out = extract_bill_regex(text)
     assert set(out) == EXTRACTED_KEYS
-    errors = [e.message for e in Draft202012Validator(EXTRACTED_SCHEMA).iter_errors(out)]
+    validator = Draft202012Validator(EXTRACTED_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    errors = [e.message for e in validator.iter_errors(out)]
     assert errors == []
 
 
