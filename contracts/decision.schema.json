@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Decision",
+  "description": "Level 2 output: decision, rule number and a one-line reason, stored with an audit record. Produced by Member 2's decide(); stored by Member 1's save_decision(); returned by Member 3's API. Same format is used for labels (data/labels/*.csv) and the predictions file.",
+  "type": "object",
+  "required": ["claim_id", "decision", "rule_id", "reason", "model_version"],
+  "properties": {
+    "claim_id":      { "type": "string", "pattern": "^CLM-[0-9]{4}$" },
+    "decision":      { "type": "string", "enum": ["APPROVE", "REJECT", "NEEDS_INFO"] },
+    "rule_id":       { "type": "string", "pattern": "^R[0-9]{1,2}$", "description": "The single rule relied on. For APPROVE, the rule that most specifically allowed it (e.g. R6 for a meal within cap); use R0 = 'all rules passed' only if nothing more specific applies." },
+    "reason":        { "type": "string", "maxLength": 200, "description": "ONE line, human readable, mentions the numbers. e.g. 'Meal total on 2026-12-03 is Rs 1,140, above the Rs 800/day cap (R6).'" },
+    "bill_id":       { "type": ["string", "null"], "description": "Bill that triggered the decision, if any" },
+    "all_rule_hits": { "type": "array", "items": { "type": "string" }, "description": "Every rule that fired, for error analysis. rule_id is the top one by precedence." },
+    "model_version": { "type": "string", "description": "e.g. 'rules-v1+gemini-1.5-flash' or 'baseline-regex-v1'" },
+    "decided_at":    { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "claim_id": "CLM-9005",
+  "employee_id": null,
+  "grade": "G1",
+  "trip_purpose": "Site visit, Coimbatore",
+  "travel_start": "2026-11-14",
+  "travel_end": "2026-11-15",
+  "submitted_on": "2026-11-20",
+  "prior_approval_id": null,
+  "bills": [
+    {
+      "bill_id": "BILL-90006",
+      "source_file": "data/bills/BILL-90006.txt",
+      "raw_text": "Annapoorna\nNo. A-1190\n14/11/2026\nTotal 380",
+      "extracted": {
+        "vendor": "Annapoorna",
+        "bill_number": "A-1190",
+        "bill_date": "2026-11-14",
+        "bill_time": null,
+        "amount": 380.0,
+        "amount_ambiguous": false,
+        "category": "meal",
+        "gst_number": null,
+        "nights": null,
+        "train_class": null,
+        "cab_route_tag": null,
+        "has_alcohol": false
+      }
+    }
+  ]
+}

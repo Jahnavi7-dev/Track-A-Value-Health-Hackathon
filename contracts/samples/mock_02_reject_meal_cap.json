@@ -1,0 +1,50 @@
+{
+  "claim_id": "CLM-9002",
+  "employee_id": "EMP-0102",
+  "grade": "G2",
+  "trip_purpose": "Training, Hyderabad",
+  "travel_start": "2026-11-05",
+  "travel_end": "2026-11-06",
+  "submitted_on": "2026-11-12",
+  "prior_approval_id": null,
+  "bills": [
+    {
+      "bill_id": "BILL-90002",
+      "source_file": "data/bills/BILL-90002.txt",
+      "raw_text": "Paradise Biryani\nInv: PB-221\n05-11-2026 20:45\nTotal Rs 640",
+      "extracted": {
+        "vendor": "Paradise Biryani",
+        "bill_number": "PB-221",
+        "bill_date": "2026-11-05",
+        "bill_time": "20:45",
+        "amount": 640.0,
+        "amount_ambiguous": false,
+        "category": "meal",
+        "gst_number": null,
+        "nights": null,
+        "train_class": null,
+        "cab_route_tag": null,
+        "has_alcohol": false
+      }
+    },
+    {
+      "bill_id": "BILL-90003",
+      "source_file": "data/bills/BILL-90003.txt",
+      "raw_text": "Cafe Niloufer\nBill 7781\n05/11/2026 09:10\nAmount 310",
+      "extracted": {
+        "vendor": "Cafe Niloufer",
+        "bill_number": "7781",
+        "bill_date": "2026-11-05",
+        "bill_time": "09:10",
+        "amount": 310.0,
+        "amount_ambiguous": false,
+        "category": "meal",
+        "gst_number": null,
+        "nights": null,
+        "train_class": null,
+        "cab_route_tag": null,
+        "has_alcohol": false
+      }
+    }
+  ]
+}

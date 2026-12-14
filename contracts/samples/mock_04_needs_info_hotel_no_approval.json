@@ -1,0 +1,31 @@
+{
+  "claim_id": "CLM-9004",
+  "employee_id": "EMP-0104",
+  "grade": "G2",
+  "trip_purpose": "Conference, Mumbai",
+  "travel_start": "2026-11-10",
+  "travel_end": "2026-11-12",
+  "submitted_on": "2026-11-15",
+  "prior_approval_id": null,
+  "bills": [
+    {
+      "bill_id": "BILL-90005",
+      "source_file": "data/bills/BILL-90005.txt",
+      "raw_text": "Harbour View Hotel\nInvoice HV/2026/339\nCheck-in 10/11/2026 Check-out 12/11/2026\n2 nights @ 5200\nTotal 10400\nGSTIN 27AAACH1234K1Z2",
+      "extracted": {
+        "vendor": "Harbour View Hotel",
+        "bill_number": "HV/2026/339",
+        "bill_date": "2026-11-12",
+        "bill_time": null,
+        "amount": 10400.0,
+        "amount_ambiguous": false,
+        "category": "hotel",
+        "gst_number": "27AAACH1234K1Z2",
+        "nights": 2,
+        "train_class": null,
+        "cab_route_tag": null,
+        "has_alcohol": null
+      }
+    }
+  ]
+}

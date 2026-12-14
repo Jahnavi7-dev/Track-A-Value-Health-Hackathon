@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Claim",
+  "description": "One expense claim = claim form + one or more bills. Level 1 output: one JSON record per claim. Member 1's generator writes the claim form + raw bill text; Member 2's extractor fills in each bill's 'extracted' block.",
+  "type": "object",
+  "required": ["claim_id", "employee_id", "grade", "trip_purpose", "travel_start", "travel_end", "submitted_on", "bills"],
+  "properties": {
+    "claim_id":       { "type": "string", "pattern": "^CLM-[0-9]{4}$", "examples": ["CLM-0001"] },
+    "employee_id":    { "type": ["string", "null"], "pattern": "^EMP-[0-9]{4}$", "description": "null = missing on the form (messy case) -> NEEDS_INFO under R1" },
+    "grade":          { "type": ["string", "null"], "enum": ["G1", "G2", "G3", null] },
+    "trip_purpose":   { "type": ["string", "null"] },
+    "travel_start":   { "type": ["string", "null"], "format": "date" },
+    "travel_end":     { "type": ["string", "null"], "format": "date" },
+    "submitted_on":   { "type": "string", "format": "date" },
+    "prior_approval_id": { "type": ["string", "null"], "description": "Needed for hotel > 4000/night (R10) and 1AC train (R11)" },
+    "bills": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["bill_id", "source_file", "raw_text", "extracted"],
+        "properties": {
+          "bill_id":     { "type": "string", "pattern": "^BILL-[0-9]{5}$" },
+          "source_file": { "type": "string", "description": "path under data/bills/, .txt or .pdf" },
+          "raw_text":    { "type": "string", "description": "text of the bill (PDF text extracted)" },
+          "extracted": {
+            "type": "object",
+            "description": "Filled by Member 2's extractor. Every field may be null if not found -> the rules decide NEEDS_INFO.",
+            "required": ["vendor", "bill_number", "bill_date", "amount", "category", "gst_number"],
+            "properties": {
+              "vendor":      { "type": ["string", "null"] },
+              "bill_number": { "type": ["string", "null"] },
+              "bill_date":   { "type": ["string", "null"], "format": "date" },
+              "bill_time":   { "type": ["string", "null"], "pattern": "^[0-2][0-9]:[0-5][0-9]$", "description": "needed for cab rule R8" },
+              "amount":      { "type": ["number", "null"], "minimum": 0, "description": "final payable total in INR" },
+              "amount_ambiguous": { "type": "boolean", "description": "true if more than one candidate total or illegible -> R13" },
+              "category":    { "type": ["string", "null"], "enum": ["meal", "cab", "hotel", "train", null] },
+              "gst_number":  { "type": ["string", "null"], "pattern": "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$" },
+              "nights":      { "type": ["integer", "null"], "minimum": 1, "description": "hotel only" },
+              "train_class": { "type": ["string", "null"], "enum": ["SL", "3A", "2A", "1A", "CC", "EC", null] },
+              "cab_route_tag": { "type": ["string", "null"], "enum": ["airport", "railway_station", "other", null] },
+              "has_alcohol": { "type": ["boolean", "null"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}

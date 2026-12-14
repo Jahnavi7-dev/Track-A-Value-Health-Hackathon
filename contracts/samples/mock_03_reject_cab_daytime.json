@@ -1,0 +1,31 @@
+{
+  "claim_id": "CLM-9003",
+  "employee_id": "EMP-0103",
+  "grade": "G1",
+  "trip_purpose": "Vendor meeting, Chennai",
+  "travel_start": "2026-11-08",
+  "travel_end": "2026-11-08",
+  "submitted_on": "2026-11-09",
+  "prior_approval_id": null,
+  "bills": [
+    {
+      "bill_id": "BILL-90004",
+      "source_file": "data/bills/BILL-90004.txt",
+      "raw_text": "QuickRide Cabs\nTrip ID QR-88812\n08 Nov 2026, 15:30\nT Nagar -> Guindy\nFare 420",
+      "extracted": {
+        "vendor": "QuickRide Cabs",
+        "bill_number": "QR-88812",
+        "bill_date": "2026-11-08",
+        "bill_time": "15:30",
+        "amount": 420.0,
+        "amount_ambiguous": false,
+        "category": "cab",
+        "gst_number": null,
+        "nights": null,
+        "train_class": null,
+        "cab_route_tag": "other",
+        "has_alcohol": null
+      }
+    }
+  ]
+}

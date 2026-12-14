@@ -1,0 +1,31 @@
+{
+  "claim_id": "CLM-9006",
+  "employee_id": "EMP-0101",
+  "grade": "G1",
+  "trip_purpose": "Client visit, Bengaluru",
+  "travel_start": "2026-11-02",
+  "travel_end": "2026-11-04",
+  "submitted_on": "2026-11-18",
+  "prior_approval_id": null,
+  "bills": [
+    {
+      "bill_id": "BILL-90007",
+      "source_file": "data/bills/BILL-90007.txt",
+      "raw_text": "Saravana Bhavan\nBill No: SB-4471\nDate: 03/11/2026 13:20\nTOTAL  567.00",
+      "extracted": {
+        "vendor": "Saravana Bhavan",
+        "bill_number": "SB-4471",
+        "bill_date": "2026-11-03",
+        "bill_time": "13:20",
+        "amount": 567.0,
+        "amount_ambiguous": false,
+        "category": "meal",
+        "gst_number": null,
+        "nights": null,
+        "train_class": null,
+        "cab_route_tag": null,
+        "has_alcohol": false
+      }
+    }
+  ]
+}
