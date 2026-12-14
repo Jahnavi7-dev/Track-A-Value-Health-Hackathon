@@ -40,3 +40,16 @@ def test_repr_never_shows_the_key(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "sk-secret-123")
     text = repr(config.get_settings())
     assert "sk-secret-123" not in text and "<set>" in text
+
+
+@pytest.mark.parametrize("value, expected", [("", 4), ("1", 1), ("8", 8)])
+def test_llm_concurrency(monkeypatch, value, expected):
+    monkeypatch.setenv("LLM_CONCURRENCY", value)
+    assert config.get_settings().llm_concurrency == expected
+
+
+@pytest.mark.parametrize("value", ["0", "-2", "four", "2.5"])
+def test_bad_llm_concurrency_is_a_clear_error(monkeypatch, value):
+    monkeypatch.setenv("LLM_CONCURRENCY", value)
+    with pytest.raises(ValueError, match="LLM_CONCURRENCY"):
+        config.get_settings()

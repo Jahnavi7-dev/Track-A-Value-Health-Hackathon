@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = ROOT / ".env"
 LLM_PROVIDERS = ("none", "gemini", "groq", "ollama")
+DEFAULT_LLM_CONCURRENCY = 4  # parallel LLM calls; low enough for free-tier rate limits
 
 
 def load_env(path: Path | str = ENV_FILE) -> bool:
@@ -38,19 +39,28 @@ class Settings:
     llm_api_key: str
     llm_model: str
     log_level: str
+    llm_concurrency: int = DEFAULT_LLM_CONCURRENCY
 
     def __repr__(self) -> str:  # never show the API key in logs or tracebacks
         return (
             f"Settings(llm_provider={self.llm_provider!r}, llm_model={self.llm_model!r}, "
-            f"llm_api_key={'<set>' if self.llm_api_key else '<empty>'}, log_level={self.log_level!r})"
+            f"llm_api_key={'<set>' if self.llm_api_key else '<empty>'}, log_level={self.log_level!r}, "
+            f"llm_concurrency={self.llm_concurrency})"
         )
 
 
 def get_settings() -> Settings:
     """Read settings from the environment on every call, so changes take effect immediately.
 
-    Raises ValueError with a clear message for an unknown LLM_PROVIDER.
+    Raises ValueError with a clear message for an unknown LLM_PROVIDER or a bad LLM_CONCURRENCY.
     """
+    raw_concurrency = os.environ.get("LLM_CONCURRENCY", "").strip()
+    try:
+        concurrency = int(raw_concurrency) if raw_concurrency else DEFAULT_LLM_CONCURRENCY
+    except ValueError:
+        concurrency = 0
+    if concurrency < 1:
+        raise ValueError(f"LLM_CONCURRENCY={raw_concurrency!r} must be a whole number >= 1")
     provider = os.environ.get("LLM_PROVIDER", "none").strip().lower() or "none"
     if provider not in LLM_PROVIDERS:
         raise ValueError(f"LLM_PROVIDER={provider!r} is not one of {', '.join(LLM_PROVIDERS)}")
@@ -59,4 +69,5 @@ def get_settings() -> Settings:
         llm_api_key=os.environ.get("LLM_API_KEY", "").strip(),
         llm_model=os.environ.get("LLM_MODEL", "").strip(),
         log_level=os.environ.get("LOG_LEVEL", "INFO").strip().upper() or "INFO",
+        llm_concurrency=concurrency,
     )

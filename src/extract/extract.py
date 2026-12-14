@@ -2,9 +2,15 @@
 
 - LLM_PROVIDER=none: the regex extractor directly.
 - Otherwise: cache -> LLM (JSON only) -> normalise -> validate against the schema.
-  Invalid or failed -> retry once -> regex fallback, logged as "extraction_fallback".
-- Only validated LLM results are cached (data/cache/<sha256(raw_text)>.json), so a
-  rate-limited run is retried next time instead of caching the regex fallback.
+- Failures (each logged; the final fallback is a WARNING "extraction_fallback" with the reason):
+    * HTTP 429 / 503 (rate limit, overloaded): up to 2 retries, waiting 2 s then 5 s
+    * invalid JSON or schema-invalid output:   1 retry
+    * timeout (TIMEOUT_SECONDS) or any other error: no retry
+  then the regex extractor.
+- Only validated LLM results are cached (data/cache/<sha256(raw_text)>.json); a regex fallback is
+  never cached, so a later run tries the LLM again.
+- Gemini runs with thinking switched off (extraction needs no reasoning) and an HTTP timeout.
+- extract_claim / extract_claims run bills in parallel (LLM_CONCURRENCY threads, default 4).
 - Never raises.
 """
 
@@ -14,14 +20,21 @@ import copy
 import hashlib
 import json
 import logging
+import os
 import re
+import threading
+import time
+import urllib.error
 import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from src.config import get_settings
+from src.config import DEFAULT_LLM_CONCURRENCY, get_settings
 from src.extract.regex_extract import (
+    _ALCOHOL_RE,
     _CURRENCY_AMOUNT_RE,
     _NUMBER_RE,
     _bill_time,
@@ -42,6 +55,7 @@ _VALIDATOR = Draft202012Validator(EXTRACTED_SCHEMA, format_checker=Draft202012Va
 
 # Bump when the prompt changes, so old cache entries are not reused.
 PROMPT_VERSION = "v1"
+# Used only when LLM_MODEL is blank; LLM_MODEL from .env / the environment always wins.
 DEFAULT_MODELS = {
     "gemini": "gemini-2.5-flash",
     "groq": "llama-3.3-70b-versatile",
@@ -49,8 +63,12 @@ DEFAULT_MODELS = {
 }
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 OLLAMA_URL = "http://localhost:11434/api/chat"
-TIMEOUT_SECONDS = 30
-MAX_ATTEMPTS = 2  # first try + one retry
+
+TIMEOUT_SECONDS = 30                 # every provider call, Gemini included
+RETRYABLE_STATUS = frozenset({429, 503})
+BACKOFF_SECONDS = (2, 5)             # waits before retry 1 and retry 2 on 429/503
+INVALID_OUTPUT_RETRIES = 1           # invalid JSON / schema: one more try
+_sleep = time.sleep                  # tests replace this
 
 PROMPT_TEMPLATE = """You extract fields from one expense bill. Return JSON ONLY: one object with exactly these keys and nothing else.
 
@@ -147,7 +165,7 @@ def _norm_bool(v):
     return v
 
 
-def normalise(data: dict) -> dict:
+def normalise(data: dict, raw_text: str = "") -> dict:
     """Same output conventions as the regex extractor. Missing keys -> None; extra keys dropped."""
     out = {
         "vendor": _norm_str(data.get("vendor")),
@@ -167,6 +185,10 @@ def normalise(data: dict) -> dict:
         out["amount_ambiguous"] = False
     if out["amount_ambiguous"] is True:
         out["amount"] = None  # same convention as the regex extractor: no guessed total
+    # A meal bill whose text has no alcohol words: false, as the regex extractor says. Only a null is
+    # replaced; an LLM "true" stays (it may know a brand name the keyword list lacks).
+    if out["category"] == "meal" and out["has_alcohol"] is None and not _ALCOHOL_RE.search(raw_text or ""):
+        out["has_alcohol"] = False
     return {k: out[k] for k in EXTRACTED_FIELDS}
 
 
@@ -188,6 +210,29 @@ def _validate(data: dict) -> None:
         raise ValueError("; ".join(f"{'/'.join(map(str, e.path)) or '<root>'}: {e.message}" for e in errors[:5]))
 
 
+# --------------------------------------------------------------------------- error classification
+
+def _status_code(exc: BaseException) -> int | None:
+    """HTTP status of a provider error: google.genai APIError.code, urllib HTTPError.code, or None."""
+    for attr in ("code", "status_code"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+    return None
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    if isinstance(exc, TimeoutError):  # includes socket.timeout
+        return True
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, TimeoutError):
+        return True
+    return "timeout" in type(exc).__name__.lower()  # e.g. httpx.ReadTimeout from the Gemini SDK
+
+
+class InvalidOutput(ValueError):
+    """The provider answered, but not with a valid extracted block."""
+
+
 # --------------------------------------------------------------------------- LLM call
 
 def _post_json(url: str, body: dict, headers: dict) -> dict:
@@ -199,19 +244,51 @@ def _post_json(url: str, body: dict, headers: dict) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _thinking_budget(model: str) -> int:
+    """Lowest thinking budget the model accepts: 0 (off) for Flash / Flash-Lite; Pro can't go below 128."""
+    return 128 if "pro" in model.lower() else 0
+
+
+_NO_THINKING_CONFIG: set[str] = set()  # models that rejected a thinking config; called without one
+
+
+def _gemini_text(prompt: str, model: str, api_key: str) -> str:
+    from google import genai  # imported lazily: only needed for this provider
+    from google.genai import types
+
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=TIMEOUT_SECONDS * 1000),  # milliseconds
+    )
+
+    def generate(with_thinking: bool) -> str:
+        config = types.GenerateContentConfig(
+            temperature=0,
+            response_mime_type="application/json",
+            thinking_config=types.ThinkingConfig(thinking_budget=_thinking_budget(model)) if with_thinking else None,
+        )
+        resp = client.models.generate_content(model=model, contents=prompt, config=config)
+        parts = (resp.candidates[0].content.parts or []) if resp.candidates and resp.candidates[0].content else []
+        # Join only the text parts: avoids the SDK's "non-text parts" warning on thought signatures.
+        return "".join(p.text for p in parts if getattr(p, "text", None) and not getattr(p, "thought", False))
+
+    if model in _NO_THINKING_CONFIG:
+        return generate(with_thinking=False)
+    try:
+        return generate(with_thinking=True)
+    except Exception as exc:
+        # A model without thinking support answers 400 mentioning it: remember and call without.
+        if _status_code(exc) == 400 and "thinking" in str(exc).lower():
+            _NO_THINKING_CONFIG.add(model)
+            logger.info("extraction_thinking_config_unsupported model=%s", model)
+            return generate(with_thinking=False)
+        raise
+
+
 def _call_llm(prompt: str, provider: str, model: str, api_key: str) -> str:
     """Send the prompt, return the raw text response. Raises on any provider error."""
     if provider == "gemini":
-        from google import genai  # imported lazily: only needed for this provider
-        from google.genai import types
-
-        client = genai.Client(api_key=api_key)
-        resp = client.models.generate_content(
-            model=model,
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0, response_mime_type="application/json"),
-        )
-        return resp.text or ""
+        return _gemini_text(prompt, model, api_key)
     if provider == "groq":
         data = _post_json(
             GROQ_URL,
@@ -263,11 +340,12 @@ def _read_cache(raw_text: str, provider: str, model: str) -> dict | None:
 
 
 def _write_cache(raw_text: str, provider: str, model: str, extracted: dict) -> None:
+    """Called only for validated LLM results, never for a regex fallback."""
     path = _cache_path(raw_text)
     try:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         entry = {"provider": provider, "model": model, "prompt_version": PROMPT_VERSION, "extracted": extracted}
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_name(f"{path.stem}.{os.getpid()}.{uuid.uuid4().hex}.tmp")  # unique per thread
         tmp.write_text(json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)  # atomic: a crash never leaves a half-written cache file
     except Exception as exc:
@@ -277,13 +355,16 @@ def _write_cache(raw_text: str, provider: str, model: str, extracted: dict) -> N
 # --------------------------------------------------------------------------- logging helpers
 
 _announced: set[tuple[str, str]] = set()
+_announce_lock = threading.Lock()
 
 
 def _announce(provider: str, model: str) -> None:
     """Log at INFO which provider and model extraction uses (once per process per pair)."""
-    if (provider, model) not in _announced:
+    with _announce_lock:
+        if (provider, model) in _announced:
+            return
         _announced.add((provider, model))
-        logger.info("extraction_provider provider=%s model=%s", provider, model)
+    logger.info("extraction_provider provider=%s model=%s", provider, model)
 
 
 def _redact(value: object, secret: str) -> str:
@@ -292,7 +373,43 @@ def _redact(value: object, secret: str) -> str:
     return text.replace(secret, "***") if secret else text
 
 
-# --------------------------------------------------------------------------- public
+def _describe(exc: BaseException, secret: str) -> str:
+    status = _status_code(exc)
+    return f"{type(exc).__name__}{f'({status})' if status else ''}: {_redact(exc, secret)}"
+
+
+# --------------------------------------------------------------------------- extraction
+
+def _llm_extract(raw_text: str, provider: str, model: str, secret: str, sha: str) -> dict:
+    """Call the LLM with the retry policy; return a validated block or raise the last error."""
+    prompt = PROMPT_TEMPLATE.format(bill=raw_text)
+    backoffs = list(BACKOFF_SECONDS)
+    invalid_retries = INVALID_OUTPUT_RETRIES
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            text = _call_llm(prompt, provider, model, secret)
+        except Exception as exc:
+            if _status_code(exc) in RETRYABLE_STATUS and backoffs:
+                wait = backoffs.pop(0)
+                logger.warning("extraction_retry sha=%s provider=%s attempt=%d wait=%ss error=%s",
+                               sha, provider, attempt, wait, _describe(exc, secret))
+                _sleep(wait)
+                continue
+            raise  # timeout, auth, bad request, connection, or retries used up
+        try:
+            extracted = normalise(_parse(text), raw_text)
+            _validate(extracted)
+            return extracted
+        except Exception as exc:
+            if invalid_retries > 0:
+                invalid_retries -= 1
+                logger.warning("extraction_invalid sha=%s provider=%s attempt=%d error=%s",
+                               sha, provider, attempt, _describe(exc, secret))
+                continue
+            raise InvalidOutput(f"invalid output after {attempt} attempts: {exc}") from exc
+
 
 def extract_bill(raw_text: str) -> dict:
     """Bill text -> the claim.schema.json 'extracted' block. Never raises."""
@@ -316,43 +433,64 @@ def extract_bill(raw_text: str) -> dict:
             logger.debug("extraction_cache_hit sha=%s", sha)
             return cached
 
-        prompt = PROMPT_TEMPLATE.format(bill=raw_text)
-        last_error = None
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            try:
-                extracted = normalise(_parse(_call_llm(prompt, provider, model, settings.llm_api_key)))
-                _validate(extracted)
-                _write_cache(raw_text, provider, model, extracted)
-                return extracted
-            except Exception as exc:
-                last_error = exc
-                logger.warning(
-                    "extraction_invalid sha=%s provider=%s attempt=%d/%d error=%s: %s",
-                    sha, provider, attempt, MAX_ATTEMPTS, type(exc).__name__, _redact(exc, secret),
-                )
-        reason = last_error
-    except Exception as exc:  # e.g. unknown LLM_PROVIDER, empty key
-        reason = exc
-    logger.warning(
-        "extraction_fallback sha=%s provider=%s reason=%s: %s",
-        sha, provider, type(reason).__name__, _redact(reason, secret),
-    )
-    return extract_bill_regex(raw_text)
+        extracted = _llm_extract(raw_text, provider, model, secret, sha)
+        _write_cache(raw_text, provider, model, extracted)
+        return extracted
+    except Exception as exc:  # timeout, 429/503 after retries, invalid output, unknown provider, empty key, ...
+        reason = "timeout" if _is_timeout(exc) else _describe(exc, secret)
+        logger.warning("extraction_fallback sha=%s provider=%s reason=%s", sha, provider, reason)
+    return extract_bill_regex(raw_text)  # never cached
+
+
+# --------------------------------------------------------------------------- claims (parallel)
+
+def _concurrency() -> int:
+    try:
+        return get_settings().llm_concurrency
+    except Exception as exc:
+        logger.warning("extraction_concurrency_default value=%d reason=%s", DEFAULT_LLM_CONCURRENCY, exc)
+        return DEFAULT_LLM_CONCURRENCY
+
+
+def _safe_extract(raw_text) -> dict:
+    try:
+        return extract_bill(raw_text)
+    except Exception as exc:  # extract_bill never raises; belt and braces for the thread pool
+        logger.warning("extraction_fallback reason=unexpected %s", type(exc).__name__)
+        return extract_bill_regex(raw_text)
+
+
+def extract_claims(claims: list[dict]) -> list[dict]:
+    """Copies of the claims with every bill's 'extracted' block filled, bills extracted in parallel.
+
+    Uses LLM_CONCURRENCY worker threads. Order of claims and bills is preserved. Every provider call
+    has a timeout and extract_bill never raises, so one failing bill can't block the others.
+    """
+    out = []
+    for claim in claims:
+        try:
+            out.append(copy.deepcopy(claim))
+        except Exception:
+            logger.warning("extract_claim_bad_input type=%s", type(claim).__name__)
+            out.append(claim)
+    bills = [b for c in out if isinstance(c, dict) for b in (c.get("bills") or []) if isinstance(b, dict)]
+    if not bills:
+        return out
+    texts = [b.get("raw_text") or "" for b in bills]
+    workers = max(1, min(_concurrency(), len(bills)))
+    if workers == 1:
+        results = [_safe_extract(t) for t in texts]
+    else:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="extract") as pool:
+            results = list(pool.map(_safe_extract, texts))  # map keeps input order
+    for bill, extracted in zip(bills, results):
+        bill["extracted"] = extracted
+    return out
 
 
 def extract_claim(claim: dict) -> dict:
     """Return a copy of the claim with every bill's 'extracted' block filled. Never raises."""
-    try:
-        out = copy.deepcopy(claim)
-    except Exception:
-        logger.warning("extract_claim_bad_input type=%s", type(claim).__name__)
-        return claim
-    if not isinstance(out, dict):
-        return out
-    for bill in out.get("bills") or []:
-        if isinstance(bill, dict):
-            bill["extracted"] = extract_bill(bill.get("raw_text") or "")
-    return out
+    return extract_claims([claim])[0]
 
 
-__all__ = ["extract_bill", "extract_claim", "normalise"]
+__all__ = ["extract_bill", "extract_claim", "extract_claims", "normalise"]

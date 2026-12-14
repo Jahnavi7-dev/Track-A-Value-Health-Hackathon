@@ -278,3 +278,226 @@ def test_empty_key_falls_back_without_calling_llm(llm, monkeypatch, caplog):
         assert ex.extract_bill(BILL) == extract_bill_regex(BILL)
     assert fake.calls == []
     assert any("LLM_API_KEY is empty" in r.getMessage() for r in caplog.records)
+
+
+# =========================================================================== retries, timeout, parallel, Gemini call
+
+import threading
+import time
+from types import SimpleNamespace
+
+import httpx
+from google.genai import errors as genai_errors
+
+
+def server_error(code=503):
+    cls = genai_errors.ServerError if code >= 500 else genai_errors.ClientError
+    status = {503: "UNAVAILABLE", 429: "RESOURCE_EXHAUSTED", 400: "INVALID_ARGUMENT"}.get(code, "ERROR")
+    return cls(code, {"error": {"code": code, "message": "This model is currently experiencing high demand.", "status": status}})
+
+
+@pytest.fixture(autouse=True)
+def sleeps(monkeypatch):
+    """Backoff waits are recorded, not slept."""
+    waited = []
+    monkeypatch.setattr(ex, "_sleep", waited.append)
+    return waited
+
+
+def fallback_messages(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("extraction_fallback")]
+
+
+# --------------------------------------------------------------------------- timeout
+
+def test_timeout_falls_back_without_retry_and_without_cache(llm, tmp_path, sleeps, caplog):
+    fake = llm(httpx.ReadTimeout("timed out"))
+    with caplog.at_level(logging.WARNING, logger="src.extract.extract"):
+        assert ex.extract_bill(BILL) == extract_bill_regex(BILL)
+    assert len(fake.calls) == 1 and sleeps == []
+    msgs = fallback_messages(caplog)
+    assert len(msgs) == 1 and "reason=timeout" in msgs[0]
+    assert caplog.records[-1].levelno == logging.WARNING
+    assert not cache_file(tmp_path / "cache", BILL).exists()
+
+
+def test_builtin_timeout_error_is_a_timeout_too(llm, caplog):
+    llm(TimeoutError("read timed out"))
+    with caplog.at_level(logging.WARNING, logger="src.extract.extract"):
+        ex.extract_bill(BILL)
+    assert "reason=timeout" in fallback_messages(caplog)[0]
+
+
+# --------------------------------------------------------------------------- 503 / 429 backoff
+
+@pytest.mark.parametrize("code", [503, 429])
+def test_transient_error_then_success(llm, tmp_path, sleeps, caplog, code):
+    fake = llm(server_error(code), json.dumps(GOOD))
+    with caplog.at_level(logging.WARNING, logger="src.extract.extract"):
+        assert ex.extract_bill(BILL) == GOOD
+    assert len(fake.calls) == 2 and sleeps == [2]
+    assert fallback_messages(caplog) == []
+    assert cache_file(tmp_path / "cache", BILL).exists()      # LLM result cached
+
+
+@pytest.mark.parametrize("code", [503, 429])
+def test_transient_error_every_time_falls_back_after_two_retries(llm, tmp_path, sleeps, caplog, code):
+    fake = llm(server_error(code), server_error(code), server_error(code), json.dumps(GOOD))
+    with caplog.at_level(logging.WARNING, logger="src.extract.extract"):
+        assert ex.extract_bill(BILL) == extract_bill_regex(BILL)
+    assert len(fake.calls) == 3                                # 1 try + 2 retries, never a 4th
+    assert sleeps == [2, 5]
+    msgs = fallback_messages(caplog)
+    assert len(msgs) == 1 and f"({code})" in msgs[0]
+    assert not cache_file(tmp_path / "cache", BILL).exists()  # fallback never cached
+
+
+@pytest.mark.parametrize("exc", [server_error(400), server_error(401), ConnectionError("refused")])
+def test_other_errors_fall_back_without_retry(llm, sleeps, exc):
+    fake = llm(exc, json.dumps(GOOD))
+    assert ex.extract_bill(BILL) == extract_bill_regex(BILL)
+    assert len(fake.calls) == 1 and sleeps == []
+
+
+def test_no_cache_on_any_fallback_and_next_run_tries_llm_again(llm, tmp_path):
+    llm("not json", "still not json")
+    ex.extract_bill(BILL)
+    assert not cache_file(tmp_path / "cache", BILL).exists()
+    fake = llm(json.dumps(GOOD))                               # a later run
+    assert ex.extract_bill(BILL) == GOOD and len(fake.calls) == 1
+
+
+# --------------------------------------------------------------------------- has_alcohol normalisation
+
+@pytest.mark.parametrize("text, llm_value, category, expected", [
+    ("Paradise Biryani\nTotal Rs 640", None, "meal", False),   # meal, no alcohol words -> false
+    ("Bar\nBeer x2 400\nTotal 400", None, "meal", None),        # alcohol word present: leave the LLM's null
+    ("Pub\nKingfisher 300", True, "meal", True),                # LLM's true is kept
+    ("QuickRide Cabs\nFare 420", None, "cab", None),            # not a meal: unknown stays null
+])
+def test_has_alcohol_normalisation(text, llm_value, category, expected):
+    out = ex.normalise({**GOOD, "category": category, "has_alcohol": llm_value}, text)
+    assert out["has_alcohol"] is expected
+
+
+# --------------------------------------------------------------------------- parallel extraction
+
+class SlowLLM:
+    """Answers from the bill text after a per-bill delay; tracks how many calls run at once."""
+
+    def __init__(self, delays, fail=()):
+        self.delays, self.fail = delays, set(fail)
+        self.active = self.max_active = 0
+        self.lock = threading.Lock()
+
+    def __call__(self, prompt, provider, model, api_key):
+        vendor = prompt.split("<<<\n", 1)[1].split("\n", 1)[0]
+        with self.lock:
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+        try:
+            time.sleep(self.delays[vendor])
+            if vendor in self.fail:
+                raise httpx.ReadTimeout("timed out")
+            return json.dumps({**GOOD, "vendor": vendor})
+        finally:
+            with self.lock:
+                self.active -= 1
+
+
+def bill_claim(claim_id, vendors):
+    return {"claim_id": claim_id, "bills": [
+        {"bill_id": f"BILL-{claim_id[-1]}{i:04d}", "raw_text": f"{v}\nTOTAL 567.00", "extracted": {}}
+        for i, v in enumerate(vendors)]}
+
+
+def test_parallel_extraction_keeps_claim_and_bill_order(llm, monkeypatch):
+    monkeypatch.setenv("LLM_CONCURRENCY", "4")
+    vendors = [f"Vendor {i}" for i in range(8)]
+    slow = SlowLLM({v: 0.02 * (8 - i) for i, v in enumerate(vendors)})   # first bill is slowest
+    monkeypatch.setattr(ex, "_call_llm", slow)
+    claims = [bill_claim("CLM-0001", vendors[:3]), bill_claim("CLM-0002", vendors[3:])]
+    out = ex.extract_claims(claims)
+    got = [[b["extracted"]["vendor"] for b in c["bills"]] for c in out]
+    assert got == [vendors[:3], vendors[3:]]
+    assert 1 < slow.max_active <= 4
+
+
+def test_concurrency_setting_is_respected(llm, monkeypatch):
+    monkeypatch.setenv("LLM_CONCURRENCY", "1")
+    vendors = [f"Vendor {i}" for i in range(4)]
+    slow = SlowLLM({v: 0.01 for v in vendors})
+    monkeypatch.setattr(ex, "_call_llm", slow)
+    ex.extract_claim(bill_claim("CLM-0001", vendors))
+    assert slow.max_active == 1
+
+
+def test_one_failing_bill_does_not_block_the_others(llm, monkeypatch):
+    monkeypatch.setenv("LLM_CONCURRENCY", "4")
+    vendors = ["Slow Fail", "Fast A", "Fast B"]
+    slow = SlowLLM({"Slow Fail": 0.05, "Fast A": 0.0, "Fast B": 0.0}, fail={"Slow Fail"})
+    monkeypatch.setattr(ex, "_call_llm", slow)
+    out = ex.extract_claim(bill_claim("CLM-0001", vendors))
+    bills = out["bills"]
+    assert bills[0]["extracted"] == extract_bill_regex(bills[0]["raw_text"])   # fell back
+    assert [b["extracted"]["vendor"] for b in bills[1:]] == ["Fast A", "Fast B"]  # LLM
+
+
+def test_extract_claim_still_returns_input_shape(llm, monkeypatch, mock_claims):
+    monkeypatch.setenv("LLM_PROVIDER", "none")
+    assert [ex.extract_claim(c)["claim_id"] for c in mock_claims] == [c["claim_id"] for c in mock_claims]
+
+
+# --------------------------------------------------------------------------- the Gemini call itself (SDK faked)
+
+class FakeGenaiClient:
+    """Stands in for google.genai.Client; records how it was built and called."""
+
+    instances = []
+
+    def __init__(self, api_key=None, http_options=None):
+        self.api_key, self.http_options, self.configs = api_key, http_options, []
+        FakeGenaiClient.instances.append(self)
+        self.models = SimpleNamespace(generate_content=self._generate)
+
+    def _generate(self, model, contents, config):
+        self.configs.append(config)
+        if FakeGenaiClient.reject_all_thinking and config.thinking_config is not None:
+            raise genai_errors.ClientError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                                                          "message": "Thinking is not supported by this model."}})
+        parts = [SimpleNamespace(text="thinking...", thought=True), SimpleNamespace(text=json.dumps(GOOD), thought=None)]
+        return SimpleNamespace(candidates=[SimpleNamespace(content=SimpleNamespace(parts=parts))])
+
+
+@pytest.fixture
+def fake_genai(monkeypatch):
+    from google import genai
+    FakeGenaiClient.instances = []
+    FakeGenaiClient.reject_all_thinking = False
+    monkeypatch.setattr(genai, "Client", FakeGenaiClient)
+    monkeypatch.setattr(ex, "_NO_THINKING_CONFIG", set())
+    return FakeGenaiClient
+
+
+@pytest.mark.parametrize("model, budget", [("gemini-2.5-flash-lite", 0), ("gemini-2.5-flash", 0), ("gemini-2.5-pro", 128)])
+def test_gemini_call_uses_timeout_and_minimal_thinking(fake_genai, model, budget):
+    text = ex._call_llm("prompt", "gemini", model, "key")
+    client = fake_genai.instances[0]
+    assert client.http_options.timeout == ex.TIMEOUT_SECONDS * 1000            # milliseconds
+    assert client.configs[0].thinking_config.thinking_budget == budget
+    assert json.loads(text) == GOOD                                            # thought parts ignored
+
+
+def test_gemini_model_rejecting_thinking_is_called_without_it(fake_genai):
+    fake_genai.reject_all_thinking = True
+    assert json.loads(ex._call_llm("prompt", "gemini", "old-model", "key")) == GOOD
+    assert [c.thinking_config is None for c in fake_genai.instances[0].configs] == [False, True]
+    ex._call_llm("prompt", "gemini", "old-model", "key")                       # remembered: no failing call
+    assert [c.thinking_config is None for c in fake_genai.instances[1].configs] == [True]
+
+
+def test_model_comes_from_env_not_hard_coded(llm, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "gemini-2.5-flash-lite")
+    fake = llm(json.dumps(GOOD))
+    ex.extract_bill(BILL)
+    assert fake.calls[0]["model"] == "gemini-2.5-flash-lite"
