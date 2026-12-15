@@ -206,4 +206,11 @@ CONTRIBUTING.md       branching, pull requests, merge order, file ownership
 | Member 2 (`@github`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | extraction, rule engine, baseline, batch extract/decide, evaluation, test predictions, rule tests; an early API draft |
 | Member 3 (`vijaysb0613`) | [API & Production](docs/team/workstream-3-api-and-production.md) | API: app factory with routers, service layer and dependency injection, validated configuration, request-ID middleware and JSON logging, `/health` and `/version`, contract tests over HTTP, Schemathesis fuzzing, docs-drift test, Python 3.10 dependency fixes, Makefile, Dockerfile, CI, `docs/` (architecture, API, runbook, limitations), README assembly |
 
+**API & Production timeline.** Member 3 planned this workstream and started building it first, on the
+`api` branch from 00:46 on 15 December: the project `CLAUDE.md` and plan, validated configuration,
+JSON logging, pinned requirements and the review tooling in `.claude/`. An early API draft from Member 2
+reached `main` at 11:48. Member 3 rebased onto it and, through PRs #1–#5, built the API as it stands:
+app factory, routers, service layer and dependency injection, request IDs, contract tests, fuzzing,
+Makefile, Docker image, CI and the `docs/` folder. The commit history shows each step.
+
 Workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · Event guide: [docs/team/event-guide.md](docs/team/event-guide.md) · Delivery plan: [docs/team/delivery-plan.md](docs/team/delivery-plan.md) · Submission checklist: [docs/team/submission-checklist.md](docs/team/submission-checklist.md)
