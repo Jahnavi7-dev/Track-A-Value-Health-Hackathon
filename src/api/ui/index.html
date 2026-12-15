@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expense Claim Checker</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">₹</span>
+      <div>
+        <h1>Expense Claim Checker</h1>
+        <p class="tagline">The LLM extracts, the code decides.</p>
+      </div>
+    </div>
+    <div class="status" id="status" aria-live="polite">
+      <span class="chip" id="chip-health">health …</span>
+      <span class="chip" id="chip-storage">storage …</span>
+      <span class="chip mono" id="chip-version">version …</span>
+      <a class="chip link" href="/docs" target="_blank" rel="noopener">API docs ↗</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left: submit a claim -->
+    <section class="panel" aria-labelledby="form-title">
+      <div class="panel-head">
+        <h2 id="form-title">Submit a claim</h2>
+        <label class="sample-picker">
+          <span>Load sample</span>
+          <select id="sample-select" aria-label="Load a contract sample claim">
+            <option value="">Choose…</option>
+          </select>
+        </label>
+      </div>
+
+      <form id="claim-form" novalidate>
+        <fieldset class="grid">
+          <legend class="sr-only">Claim form</legend>
+          <label>Employee ID<input name="employee_id" placeholder="EMP-0101" autocomplete="off"></label>
+          <label>Grade
+            <select name="grade">
+              <option value="">(missing)</option><option>G1</option><option>G2</option><option>G3</option>
+            </select>
+          </label>
+          <label class="wide">Trip purpose<input name="trip_purpose" placeholder="Client visit, Bengaluru"></label>
+          <label>Travel start<input name="travel_start" type="date"></label>
+          <label>Travel end<input name="travel_end" type="date"></label>
+          <label>Submitted on<input name="submitted_on" type="date" required></label>
+          <label>Prior approval ID<input name="prior_approval_id" placeholder="optional"></label>
+        </fieldset>
+
+        <div class="bills-head">
+          <h3>Bills</h3>
+          <div class="bill-actions">
+            <button type="button" class="ghost" id="add-bill">+ Text bill</button>
+            <label class="ghost button">+ Upload .txt / .pdf
+              <input type="file" id="upload-bill" accept=".txt,.pdf,text/plain,application/pdf" multiple hidden>
+            </label>
+          </div>
+        </div>
+        <ol id="bills" class="bills"></ol>
+
+        <div class="form-foot">
+          <button type="submit" class="primary" id="submit-claim">Submit and decide</button>
+          <button type="button" class="ghost" id="clear-form">Clear</button>
+        </div>
+        <div id="form-errors" class="errors" role="alert" hidden></div>
+      </form>
+    </section>
+
+    <!-- Right: the decision -->
+    <section class="panel" aria-labelledby="result-title">
+      <div class="panel-head">
+        <h2 id="result-title">Decision</h2>
+        <span class="muted mono" id="request-id"></span>
+      </div>
+      <div id="result" class="result empty">
+        <p>Submit a claim, or load one of the six contract samples, to see the decision,
+           the rule it relies on and the fields read from each bill.</p>
+      </div>
+    </section>
+
+    <!-- Bottom: demo run + history -->
+    <section class="panel span" aria-labelledby="demo-title">
+      <div class="panel-head">
+        <h2 id="demo-title">Run all contract samples</h2>
+        <button type="button" class="primary" id="run-samples">Run 6 samples</button>
+      </div>
+      <p class="muted">Submits every sample in <code>contracts/samples/</code> in submission order (so the
+        duplicate in sample 6 meets its original first), decides each one, and compares the result with
+        <code>expected_decisions.csv</code>. Run it on a freshly started API: submitting the same bills again
+        is, correctly, a duplicate (R5).</p>
+      <div id="demo-summary" class="demo-summary" hidden></div>
+      <div class="table-wrap">
+        <table id="demo-table" hidden>
+          <thead><tr><th>Sample</th><th>Claim</th><th>Expected</th><th>Got</th><th>Reason</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel span" aria-labelledby="history-title">
+      <div class="panel-head"><h2 id="history-title">Decided in this session</h2></div>
+      <ul id="history" class="history"><li class="muted">Nothing yet.</li></ul>
+    </section>
+  </main>
+
+  <template id="bill-template">
+    <li class="bill">
+      <div class="bill-row">
+        <input class="bill-filename" placeholder="bill.txt" aria-label="File name">
+        <span class="bill-kind muted"></span>
+        <button type="button" class="icon remove" aria-label="Remove bill">✕</button>
+      </div>
+      <textarea class="bill-text" rows="5" placeholder="Paste the bill text: vendor, bill no, date, time, items, total…"
+                aria-label="Bill text"></textarea>
+    </li>
+  </template>
+
+  <footer class="foot muted">
+    Served by the API at <code>/ui/</code> · same endpoints as <code>/docs</code> · no data leaves this server.
+  </footer>
+</body>
+</html>
