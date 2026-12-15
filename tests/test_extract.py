@@ -24,6 +24,7 @@ GOOD = {
     "train_class": None,
     "cab_route_tag": None,
     "has_alcohol": False,
+    "currency": None,  # v1.1 (R15); null = INR
 }
 
 
@@ -228,7 +229,10 @@ def test_extract_claim_fills_every_bill_without_mutating(monkeypatch, mock_claim
     out = ex.extract_claim(blanked)
 
     assert json.dumps(blanked, sort_keys=True) == before          # input untouched
-    assert [b["extracted"] for b in out["bills"]] == [b["extracted"] for b in claim["bills"]]
+    got = [dict(b["extracted"]) for b in out["bills"]]
+    for g in got:  # the samples predate v1.1: no currency key, which means INR
+        assert g.pop("currency") in (None, "INR")
+    assert got == [b["extracted"] for b in claim["bills"]]
 
 
 @pytest.mark.parametrize("bad", [{}, {"bills": None}, {"bills": [{"bill_id": "BILL-1"}]}, None])

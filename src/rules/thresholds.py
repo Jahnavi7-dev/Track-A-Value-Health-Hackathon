@@ -22,7 +22,7 @@ MEAL_CAP_PER_DAY = 800
 # R8: when cabs are allowed. Night rides start strictly after 21:00 and no later than 05:59
 # (the window wraps past midnight), or the route is to/from an airport or railway station.
 CAB_NIGHT_START_EXCLUSIVE = time(21, 0)  # 21:00 itself is NOT a night ride
-CAB_NIGHT_END_INCLUSIVE = time(5, 59)    # 05:59 is a night ride; 06:00 is not
+CAB_NIGHT_END_INCLUSIVE = time(5, 59)  # 05:59 is a night ride; 06:00 is not
 CAB_ALLOWED_ROUTE_TAGS = frozenset({"airport", "railway_station"})
 
 # R9: cab ride cap (INR). A single ride above the cap fires.
@@ -39,3 +39,15 @@ HOTEL_GST_REQUIRED_ABOVE = 1000
 TRAIN_CLASS_RANK = {"SL": 0, "3A": 1, "2A": 2, "1A": 3}
 TRAIN_CLASS_EQUIVALENT = {"CC": "3A", "EC": "2A"}
 MAX_TRAIN_CLASS_BY_GRADE = {"G1": "3A", "G2": "2A", "G3": "2A"}
+
+# --------------------------------------------------------------------------- v1.1 (policy Section H)
+
+# R14: weekend manager note. date.weekday(): Monday = 0 ... Saturday = 5, Sunday = 6.
+WEEKEND_DAYS = frozenset({5, 6})
+
+# R15: claims in INR only. A bill whose currency is null or missing counts as INR.
+DEFAULT_CURRENCY = "INR"
+
+# R16: hotel nights within the trip. Allowed nights = (travel_end - travel_start) + this, matching R3's
+# one-day tolerance (e.g. arriving the evening before). A same-day trip therefore allows 1 night.
+HOTEL_EXTRA_NIGHTS_ALLOWED = TRIP_DATE_TOLERANCE_DAYS
