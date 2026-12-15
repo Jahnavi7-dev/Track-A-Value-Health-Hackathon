@@ -28,6 +28,9 @@
   list, so the image (294 MB) also contains pytest, ruff and Schemathesis.
 - **CI blocks only on lint of the API code.** Lint findings elsewhere in the repo are
   reported but don't fail the build.
+- **The UI is a showcase, not a product:** one page with no sign-in, which keeps its history only
+  in the browser tab. Rule names are shown for our rule numbering; under Version O an unknown
+  rule ID is shown as the ID alone.
 - **Fuzzing is bounded:** the default run generates 60 cases per endpoint (`make fuzz`: 500).
   It finds crashes and contract violations, not business-logic errors; those are covered by
   the rule tests and the end-to-end contract test.

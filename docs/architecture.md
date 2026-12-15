@@ -17,6 +17,7 @@ code decides.**
 | Dependencies | `src/api/deps.py` | The injected collaborators: storage, extractor, decision engine, database ping | in repo |
 | Submission contract | `src/api/submission.py` | Validation against `contracts/claim_submission.schema.json`; bill text from PDFs | in repo |
 | Errors | `src/api/errors.py` | One JSON error shape for every status; 500s never show a traceback | in repo |
+| Showcase UI | `src/api/ui/`, mounted by `main.mount_ui` | One static page at `/ui/` that calls the public endpoints | in repo |
 | Request context | `src/api/middleware.py`, `logging_setup.py` | `X-Request-ID` on every response; JSON logs carrying the request ID | in repo |
 | Storage adapter | `src/api/storage.py` | The one place that decides where claims live; `/health` reports it | in repo (in-memory) |
 | Extraction | `src/extract/` | LLM extraction (Gemini, Groq or Ollama) validated against `claim.schema.json`, with cache and regex fallback; `pdf_to_text` | in repo |
