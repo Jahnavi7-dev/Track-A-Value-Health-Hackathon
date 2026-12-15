@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
 from src.api import main, storage
+from src.api.logging_setup import JsonFormatter
 
 ROOT = Path(__file__).resolve().parent.parent
 DECISION_SCHEMA = json.loads((ROOT / "contracts" / "decision.schema.json").read_text(encoding="utf-8"))
@@ -55,13 +56,44 @@ def test_health_with_a_database_that_answers(client, monkeypatch):
     assert r.status_code == 200 and r.json()["db"] == "ok"
 
 
-def test_health_503_when_configured_database_is_down(client, monkeypatch, caplog):
+@pytest.mark.parametrize(
+    "backend, url, answers, status, body",
+    [
+        ("memory", None, None, 200, {"status": "ok", "db": "not_configured", "storage": "memory"}),
+        ("memory", "postgresql://u:p@db:5432/c", True, 200, {"status": "ok", "db": "ok", "storage": "memory"}),
+        # memory storage doesn't need the database: report it as down, but the API is healthy
+        ("memory", "postgresql://u:p@db:5432/c", False, 200, {"status": "ok", "db": "down", "storage": "memory"}),
+        ("postgres", "postgresql://u:p@db:5432/c", True, 200, {"status": "ok", "db": "ok", "storage": "postgres"}),
+        (
+            "postgres",
+            "postgresql://u:p@db:5432/c",
+            False,
+            503,
+            {"status": "error", "db": "down", "storage": "postgres"},
+        ),
+        ("postgres", None, None, 503, {"status": "error", "db": "not_configured", "storage": "postgres"}),
+    ],
+    ids=["mem-no-db", "mem-db-up", "mem-db-down", "pg-up", "pg-down", "pg-not-configured"],
+)
+def test_health_matrix(client, monkeypatch, backend, url, answers, status, body):
+    monkeypatch.setattr(storage, "BACKEND", backend)
+    if url:
+        monkeypatch.setenv("DATABASE_URL", url)
+        monkeypatch.setattr(main, "_ping_database", lambda _url: answers)
+    r = client.get("/health")
+    assert (r.status_code, r.json()) == (status, body)
+
+
+def test_health_real_ping_never_logs_the_url(client, monkeypatch, caplog):
+    monkeypatch.setattr(storage, "BACKEND", "postgres")
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:secret-pw@127.0.0.1:1/claims")  # nothing listens on port 1
     with caplog.at_level(logging.WARNING):
         r = client.get("/health")
-    assert r.status_code == 503
-    assert r.json() == {"status": "error", "db": "down", "storage": "memory"}
-    assert all("secret-pw" not in rec.getMessage() for rec in caplog.records)  # URL never logged
+    assert r.status_code == 503 and r.json()["db"] == "down"
+    formatter = JsonFormatter()
+    lines = [formatter.format(rec) for rec in caplog.records]
+    assert any('"db_ping_failed"' in line for line in lines)
+    assert all("secret-pw" not in line for line in lines)  # not in the message, the fields or a traceback
 
 
 def test_version_has_both_keys(client):
