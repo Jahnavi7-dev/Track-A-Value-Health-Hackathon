@@ -1,0 +1,6 @@
+Vendor: Food Plaza
+Bill Number: INV-46585
+Bill Date: 14 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 600
+Alcohol: Yes

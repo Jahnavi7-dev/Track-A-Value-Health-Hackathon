@@ -1,0 +1,6 @@
+Vendor: Indian Rail Services
+Bill Number: INV-69829
+Bill Date: 03 Nov 2026
+Service: Train ticket
+Total Amount: Rs 2500
+Train Class: 1A

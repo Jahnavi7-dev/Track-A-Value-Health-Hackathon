@@ -29,3 +29,5 @@ reports/
 .DS_Store
 .vscode/
 .idea/
+
+data/history/

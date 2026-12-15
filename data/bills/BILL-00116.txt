@@ -1,0 +1,5 @@
+Vendor: Fresh Meals
+Bill Number: V11-80560
+Bill Date: 17 Nov 2026
+Item: Restaurant food
+Total Amount: $32.75

@@ -1,0 +1,6 @@
+Vendor: Fresh Meals
+Bill Number: INV-44795
+Bill Date: 02 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 600
+Alcohol: Yes

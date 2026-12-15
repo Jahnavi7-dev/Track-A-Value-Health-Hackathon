@@ -13,12 +13,17 @@ BIN        := $(VENV)/bin
 PY         := $(BIN)/python
 HOST       ?= 127.0.0.1
 PORT       ?= 8000
-DB_SERVICE ?= db
+# The database service as named in docker-compose.yml (read from it; `postgres` if it can't be read).
+DB_SERVICE ?= $(or $(shell sed -n 's/^  \([a-zA-Z0-9_-]*\):$$/\1/p' docker-compose.yml 2>/dev/null | head -1),postgres)
 IMAGE      ?= expense-claim-checker
 GIT_SHA    := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 # DATA_VERSION from .env (or .env.example on a fresh clone); an exported DATA_VERSION wins.
 DATA_VERSION ?= $(or $(shell sed -n 's/^DATA_VERSION=//p' .env 2>/dev/null),$(shell sed -n 's/^DATA_VERSION=//p' .env.example),T)
-COMPOSE    := docker compose
+# `docker compose` (plugin) if present, else the standalone `docker-compose`; empty if neither.
+COMPOSE    := $(shell if docker compose version >/dev/null 2>&1; then echo 'docker compose'; \
+                 elif command -v docker-compose >/dev/null 2>&1; then echo docker-compose; fi)
+# Host port of the database container (docker-compose.yml publishes POSTGRES_PORT, default 5433).
+DB_PORT    ?= $(or $(shell sed -n 's/^POSTGRES_PORT=//p' .env 2>/dev/null),$(shell sed -n 's/^POSTGRES_PORT=//p' .env.example 2>/dev/null),5433)
 
 # Run `python script` if the file exists, else say who it is waiting for.
 define run_if_present
@@ -43,9 +48,12 @@ doctor:  ## check this machine before setup: Python 3.10+, Docker, git, free por
 	else echo "  FAIL  Docker is not running (needed for the database)"; ok=0; fi; \
 	if (exec 3<>/dev/tcp/127.0.0.1/$(PORT)) 2>/dev/null; then echo "  warn  port $(PORT) is in use: make run PORT=8001"; \
 	else echo "  ok    port $(PORT) is free (API)"; fi; \
-	if (exec 3<>/dev/tcp/127.0.0.1/5432) 2>/dev/null; then \
-	  echo "  warn  port 5432 is in use: another PostgreSQL? Stop it, or the database container cannot start"; \
-	else echo "  ok    port 5432 is free (database)"; fi; \
+	if [ -z "$(COMPOSE)" ]; then echo "  FAIL  neither 'docker compose' nor 'docker-compose' found"; ok=0; \
+	else echo "  ok    compose: $(COMPOSE) (service $(DB_SERVICE))"; fi; \
+	if [ -n "$$($(COMPOSE) ps -q $(DB_SERVICE) 2>/dev/null)" ]; then echo "  ok    database container is running (port $(DB_PORT))"; \
+	elif (exec 3<>/dev/tcp/127.0.0.1/$(DB_PORT)) 2>/dev/null; then \
+	  echo "  warn  port $(DB_PORT) is in use by something else: set POSTGRES_PORT (and DATABASE_URL) in .env"; \
+	else echo "  ok    port $(DB_PORT) is free (database)"; fi; \
 	echo "  info  DATA_VERSION=$(DATA_VERSION)"; \
 	[ $$ok = 1 ] || { echo "doctor: fix the FAIL lines first"; exit 1; }
 
@@ -68,11 +76,13 @@ env:  ## create .env from .env.example if missing (LLM_PROVIDER=none: no key nee
 
 db:  ## start PostgreSQL (docker compose) and wait until it is healthy
 	@if [ ! -f docker-compose.yml ]; then echo "  skipped: docker-compose.yml is not in the repo yet (Member 1); API storage stays in memory"; \
+	elif [ -z "$(COMPOSE)" ]; then echo "neither 'docker compose' nor 'docker-compose' found: install Docker"; exit 1; \
 	else $(COMPOSE) up -d $(DB_SERVICE) && $(MAKE) --no-print-directory db-wait; fi
 
 db-wait:
 	@for i in $$(seq 60); do \
-	  [ "$$($(COMPOSE) ps --format '{{.Health}}' $(DB_SERVICE) 2>/dev/null)" = healthy ] && { echo "→ database is healthy"; exit 0; }; \
+	  id=$$($(COMPOSE) ps -q $(DB_SERVICE) 2>/dev/null); \
+	  [ -n "$$id" ] && [ "$$(docker inspect -f '{{.State.Health.Status}}' $$id 2>/dev/null)" = healthy ] && { echo "→ database is healthy"; exit 0; }; \
 	  sleep 1; \
 	done; echo "database did not become healthy in 60 s: $(COMPOSE) logs $(DB_SERVICE)"; exit 1
 

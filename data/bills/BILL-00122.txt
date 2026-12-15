@@ -1,0 +1,8 @@
+Vendor: Grand Hotel
+Bill Number: V11-15663
+Bill Date: 04 Nov 2026
+Service: Hotel accommodation
+Total Amount: Rs 1800
+Nights: 1
+Rate per Night: Rs 1800
+GSTIN: 29ABCDE1234F1Z5

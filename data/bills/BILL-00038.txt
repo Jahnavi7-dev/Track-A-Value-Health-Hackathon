@@ -1,0 +1,6 @@
+Vendor: Rail Ticket Center
+Bill Number: INV-63883
+Bill Date: 05 Nov 2026
+Service: Train ticket
+Total Amount: Rs 381
+Train Class: SL

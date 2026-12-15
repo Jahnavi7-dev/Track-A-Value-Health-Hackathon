@@ -1,0 +1,7 @@
+Vendor: City Residency
+Bill Number: INV-75435
+Bill Date: 20 Nov 2026
+Service: Hotel accommodation
+Nights: 1
+Total Amount: Rs 308
+GSTIN: 29ABCDE1234F1Z5

@@ -1,0 +1,6 @@
+Vendor: Indian Rail Services
+Bill Number: INV-79822
+Bill Date: 04 Nov 2026
+Service: Train ticket
+Total Amount: Rs 617
+Train Class: SL

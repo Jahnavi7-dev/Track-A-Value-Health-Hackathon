@@ -1,0 +1,13 @@
+Sort  (cost=9.36..9.37 rows=2 width=576) (actual time=0.003..0.003 rows=2 loops=1)
+  Sort Key: bill_id
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=2
+  ->  Bitmap Heap Scan on bills  (cost=4.16..9.35 rows=2 width=576) (actual time=0.002..0.002 rows=2 loops=1)
+        Recheck Cond: (claim_id = 'CLM-0064'::text)
+        Heap Blocks: exact=1
+        Buffers: shared hit=2
+        ->  Bitmap Index Scan on idx_bills_claim  (cost=0.00..4.16 rows=2 width=0) (actual time=0.002..0.002 rows=2 loops=1)
+              Index Cond: (claim_id = 'CLM-0064'::text)
+              Buffers: shared hit=1
+Planning Time: 0.015 ms
+Execution Time: 0.007 ms

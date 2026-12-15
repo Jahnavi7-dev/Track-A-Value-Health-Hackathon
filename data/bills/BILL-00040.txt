@@ -1,0 +1,7 @@
+Vendor: Metro Rides
+Bill Number: INV-68800
+Bill Date: 05 Nov 2026
+Service: Taxi ride
+Total Amount: Rs 297
+Ride Start Time: 23:30
+Route: Airport to Hotel

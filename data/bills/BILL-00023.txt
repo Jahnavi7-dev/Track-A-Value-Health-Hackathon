@@ -1,0 +1,7 @@
+Vendor: Comfort Inn
+Bill Number: INV-66985
+Bill Date: 19 Nov 2026
+Service: Hotel accommodation
+Nights: 1
+Total Amount: Rs 257
+GSTIN: 29ABCDE1234F1Z5

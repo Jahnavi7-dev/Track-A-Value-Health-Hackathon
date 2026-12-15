@@ -1,0 +1,5 @@
+Vendor: City Restaurant
+Bill Number: INV-54473
+Bill Date: 03 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 231

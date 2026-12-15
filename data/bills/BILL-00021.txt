@@ -1,0 +1,5 @@
+Vendor: City Restaurant
+Bill Number: INV-88104
+Bill Date: 15 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 397

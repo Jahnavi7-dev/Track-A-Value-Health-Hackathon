@@ -1,0 +1,5 @@
+Vendor: Fresh Meals
+Bill Number: V11-59476
+Bill Date: 24 Nov 2026
+Item: Restaurant food
+Total Amount: €18.50

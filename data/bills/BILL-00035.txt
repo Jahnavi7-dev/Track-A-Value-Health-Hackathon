@@ -1,0 +1,5 @@
+Vendor: City Restaurant
+Bill Number: INV-19287
+Bill Date: 09 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 640

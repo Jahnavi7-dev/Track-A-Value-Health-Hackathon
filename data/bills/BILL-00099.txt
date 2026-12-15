@@ -1,0 +1,6 @@
+Vendor: Rail Ticket Center
+Bill Number: INV-90301
+Bill Date: 16 Nov 2026
+Service: Train ticket
+Total Amount: Rs 2500
+Train Class: 1A

@@ -1,0 +1,12 @@
+Limit  (cost=1608.01..1608.02 rows=1 width=8) (actual time=1.575..1.576 rows=1 loops=1)
+  Buffers: shared hit=608
+  ->  Sort  (cost=1608.01..1608.02 rows=1 width=8) (actual time=1.575..1.575 rows=1 loops=1)
+        Sort Key: history_id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=608
+        ->  Seq Scan on claims_history  (cost=0.00..1608.00 rows=1 width=8) (actual time=0.708..1.574 rows=2 loops=1)
+              Filter: ((vendor = 'Vendor-001'::text) AND (bill_number = 'HIST-001846'::text) AND (claim_date = '2025-09-14'::date) AND (amount = 291.31))
+              Rows Removed by Filter: 49998
+              Buffers: shared hit=608
+Planning Time: 0.013 ms
+Execution Time: 1.578 ms

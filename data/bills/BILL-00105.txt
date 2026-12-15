@@ -1,0 +1,8 @@
+Vendor: City Restaurant
+Bill Number: INV-64496
+Bill Date: 15 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 1200
+Subtotal: Rs 1200
+Total Amount: Rs 1500
+Corrected Payable Amount: Rs 1800

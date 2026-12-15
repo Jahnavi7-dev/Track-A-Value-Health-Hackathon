@@ -1,0 +1,5 @@
+Vendor: Fresh Meals
+Bill Number: INV-82845
+Bill Date: 16 Nov 2026
+Item: Restaurant food
+Payment Method: Card

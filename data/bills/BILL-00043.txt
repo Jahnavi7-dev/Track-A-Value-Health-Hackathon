@@ -1,0 +1,7 @@
+Vendor: City Taxi
+Bill Number: INV-73092
+Bill Date: 04 Nov 2026
+Service: Taxi ride
+Total Amount: Rs 408
+Ride Start Time: 23:30
+Route: Airport to Hotel

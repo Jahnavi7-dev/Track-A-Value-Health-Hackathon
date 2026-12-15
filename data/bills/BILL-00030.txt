@@ -1,0 +1,6 @@
+Vendor: Indian Rail Services
+Bill Number: INV-44741
+Bill Date: 06 Nov 2026
+Service: Train ticket
+Total Amount: Rs 684
+Train Class: SL

@@ -1,0 +1,7 @@
+Vendor: Grand Hotel
+Bill Number: INV-98184
+Bill Date: 04 Nov 2026
+Service: Hotel accommodation
+Nights: 1
+Total Amount: Rs 5000
+GSTIN: 29ABCDE1234F1Z5

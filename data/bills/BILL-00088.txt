@@ -1,0 +1,7 @@
+Vendor: City Taxi
+Bill Number: INV-82667
+Bill Date: 15 Nov 2026
+Service: Taxi ride
+Total Amount: Rs 1800
+Ride Start Time: 23:30
+Route: Airport to Hotel

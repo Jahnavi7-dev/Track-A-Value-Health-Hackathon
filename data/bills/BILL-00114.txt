@@ -1,0 +1,6 @@
+Vendor: Rail Ticket Center
+Bill Number: V11-41012
+Bill Date: 07 Nov 2026
+Service: Train ticket
+Total Amount: Rs 818
+Train Class: SL

@@ -1,0 +1,31 @@
+{
+    "claim_id": "CLM-0007",
+    "employee_id": "EMP-0434",
+    "grade": "G3",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-12",
+    "travel_end": "2026-11-14",
+    "submitted_on": "2026-11-18",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00007",
+            "source_file": "data/bills/BILL-00007.txt",
+            "raw_text": "Vendor: Grand Hotel\nBill Number: INV-70217\nBill Date: 13 Nov 2026\nService: Hotel accommodation\nNights: 1\nTotal Amount: Rs 613\nGSTIN: 29ABCDE1234F1Z5\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}

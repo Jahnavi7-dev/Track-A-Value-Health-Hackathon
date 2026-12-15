@@ -1,0 +1,7 @@
+Vendor: Metro Rides
+Bill Number: INV-34914
+Bill Date: 21 Nov 2026
+Service: Taxi ride
+Total Amount: Rs 500
+Ride Start Time: 14:30
+Route: Office to Shopping Mall

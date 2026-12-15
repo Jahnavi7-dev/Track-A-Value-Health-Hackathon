@@ -1,0 +1,5 @@
+Vendor: City Restaurant
+Bill Number: INV-92397
+Bill Date: 05 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 482

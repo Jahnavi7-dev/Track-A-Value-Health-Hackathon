@@ -1,0 +1,31 @@
+{
+    "claim_id": "CLM-0036",
+    "employee_id": "EMP-0264",
+    "grade": "G2",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-08",
+    "travel_end": "2026-11-10",
+    "submitted_on": "2026-11-14",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00036",
+            "source_file": "data/bills/BILL-00036.txt",
+            "raw_text": "Vendor: Indian Rail Services\nBill Number: INV-84847\nBill Date: 09 Nov 2026\nService: Train ticket\nTotal Amount: Rs 309\nTrain Class: SL\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}

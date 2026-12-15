@@ -1,0 +1,31 @@
+{
+    "claim_id": "CLM-0049",
+    "employee_id": "EMP-0436",
+    "grade": "G1",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-06",
+    "travel_end": "2026-11-08",
+    "submitted_on": "2026-11-12",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00049",
+            "source_file": "data/bills/BILL-00049.txt",
+            "raw_text": "Vendor: Food Plaza\nBill Number: INV-62923\nBill Date: 07 Nov 2026\nItem: Restaurant food\nPayment Method: Card\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}

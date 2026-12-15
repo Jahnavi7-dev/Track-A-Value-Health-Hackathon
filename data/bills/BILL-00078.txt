@@ -1,0 +1,5 @@
+Vendor: Food Plaza
+Bill Number: INV-39219
+Bill Date: 16 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 450

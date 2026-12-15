@@ -1,0 +1,31 @@
+{
+    "claim_id": "CLM-0004",
+    "employee_id": "EMP-0288",
+    "grade": "G3",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-07",
+    "travel_end": "2026-11-09",
+    "submitted_on": "2026-11-13",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00004",
+            "source_file": "data/bills/BILL-00004.txt",
+            "raw_text": "Vendor: Rail Ticket Center\nBill Number: INV-87236\nBill Date: 08 Nov 2026\nService: Train ticket\nTotal Amount: Rs 312\nTrain Class: SL\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}
