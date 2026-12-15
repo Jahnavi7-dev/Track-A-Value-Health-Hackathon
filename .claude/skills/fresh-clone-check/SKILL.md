@@ -31,7 +31,10 @@ has no predictions file, scores 0 on test performance. This skill reproduces tha
      exist (`predictions/test_predictions.csv` for T; the template's file for O).
    If the Makefile or a target does not exist yet, report it as "not built yet" and
    continue with what can run (for example `pip install -r requirements.txt && pytest -q`).
-5. **Clean up what you started:** stop the server process by its PID, and run
+5. **Clean up what you started:** stop the server itself, not just `make`: `make run` starts
+   uvicorn as a child that outlives a killed `make`. Find the PID listening on port 8000
+   (`ss -ltnp`), confirm with `readlink /proc/<pid>/cwd` that it runs in the clone, and kill
+   that PID (in zsh, kill PIDs one at a time; an unquoted list is not split). Then run
    `docker compose down` inside the clone only if `make setup` started containers there.
    If port 5432 or 8000 was already taken before you started, say so; do not kill
    processes you did not start.
