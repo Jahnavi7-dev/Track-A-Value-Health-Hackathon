@@ -3,23 +3,82 @@
 <!-- Owner: Member 1. Every index claimed here must have before/after plans in db/plans/. Table and column names are fixed in contracts/interfaces.md §2. -->
 
 ## Store choice
-<!-- Why PostgreSQL for this access pattern. -->
+**PostgreSQL 16**, from `docker-compose.yml` (host port `POSTGRES_PORT`, default 5433).
+- **The data is relational.** A claim has bills, a bill can point to the original it duplicates, and a
+  decision has an audit row. Foreign keys and `CHECK` constraints keep that consistent, so the rules can
+  trust what they read.
+- **The cross-claim rules are aggregates.** The daily meal cap sums this claim, the employee's earlier
+  claims and the 50K history in one SQL statement. A document store would need application-side joins.
+- **Duplicates are enforced by the database.** A partial unique index catches them even when two writers
+  race; checking in Python first would not.
+- **One store for semi-structured data.** Each bill can keep the extractor's raw JSON in `raw_extracted`
+  (`JSONB`), so no second store is needed.
+- **Decisions and audit rows are written together** in one transaction (ACID). `save_decision` writes both,
+  and the caller commits (see below).
 
 ## Tables
-<!-- claims, bills, decisions, audit_log, claims_history: columns, keys, constraints.
-     bills also stores raw_text and source_file (so a full claim can be rebuilt for decide()), is_duplicate and duplicate_of. -->
+All in [`db/schema.sql`](../db/schema.sql). Names are fixed in `contracts/interfaces.md` §2.
+
+| Table | Key | Columns (main) | Rows (Version T) |
+|---|---|---|---|
+| `claims` | `claim_id` (`CLM-0001`) | employee_id, grade, trip_purpose, travel_start, travel_end, submitted_on, prior_approval_id, manager_note (v1.1) | 114 |
+| `bills` | `bill_id` (`BILL-00001`), FK `claim_id` → claims (`ON DELETE CASCADE`) | source_file, raw_text; the extracted fields (vendor, bill_number, bill_date, bill_time, amount, category, gst_number, nights, train_class, cab_route_tag, has_alcohol, amount_ambiguous, currency (v1.1)); is_duplicate, duplicate_of; raw_extracted `JSONB` | 122 |
+| `decisions` | `decision_id` (`BIGSERIAL`), FK claim_id, FK bill_id | decision, rule_id, reason, model_version, decided_at | one per decide call |
+| `audit_log` | `audit_id`, FK decision_id, FK claim_id | rule_hits `JSONB` (every rule that fired), input_hash (sha256 of the claim), actor, created_at | one per decision |
+| `claims_history` | `history_id` (`BIGSERIAL`) | employee_id, claim_date, vendor, bill_number, amount, category | 50,000 |
+
+- **`bills` keeps `raw_text` and `source_file`,** so `get_claim` can rebuild the full
+  `claim.schema.json` object for `decide()` without the original files.
+- **A decision is never updated.** Each decide call inserts a new row, and `latest_decision` reads
+  the newest. The history of decisions is the audit trail.
 
 ## Constraints
-<!-- CHECK constraints (incl. actor IN ('api','batch'), NOT is_duplicate OR duplicate_of IS NOT NULL), foreign keys, nullability for messy bills. -->
+- **Allowed values.** `grade IN ('G1','G2','G3')`; `decision IN ('APPROVE','REJECT','NEEDS_INFO')`;
+  `actor IN ('api','batch')`; `category IN ('meal','cab','hotel','train')`; `train_class` and
+  `cab_route_tag` limited to the policy's values; `currency ~ '^[A-Z]{3}$'`.
+- **Sane numbers and dates.** `amount >= 0`, `nights >= 1`, `travel_end >= travel_start`.
+- **A duplicate always says what it duplicates:** `NOT is_duplicate OR duplicate_of IS NOT NULL`.
+- **Messy bills fit.** Every extracted field on `bills` is nullable, so a bill with a missing amount or
+  date is stored as it is, and R2 asks for it (NEEDS_INFO) instead of the insert failing. The fields the
+  system itself sets are `NOT NULL`: IDs, `raw_text`, `source_file`, `submitted_on`, `is_duplicate`,
+  `currency` (default `'INR'`).
+- **Foreign keys everywhere,** so no decision or audit row can point to a missing claim or bill.
 
 ## Duplicate bills
-<!-- Partial unique index (vendor, bill_number, bill_date, amount) WHERE is_duplicate = false AND vendor/bill_number not null.
-     insert_claim flow: history match or UniqueViolation -> re-insert with is_duplicate = true, duplicate_of = BILL-... / HIST-....
-     Claims loaded in (submitted_on, claim_id) order; first copy is the original. R5 fires on is_duplicate. -->
+```sql
+CREATE UNIQUE INDEX ux_bills_dup ON bills (vendor, bill_number, bill_date, amount)
+WHERE is_duplicate = FALSE AND vendor IS NOT NULL AND bill_number IS NOT NULL;
+```
+**`insert_claim`** handles each bill inside its own savepoint:
+1. **Duplicate of a past claim:** if `find_duplicate_bill` finds the bill in `claims_history`, it is stored
+   with `is_duplicate = true` and `duplicate_of = 'HIST-<history_id>'`.
+2. **Otherwise it is inserted as an original.** If the unique index rejects it (`UniqueViolation` on
+   `ux_bills_dup`), the savepoint is rolled back and the bill is re-inserted with `is_duplicate = true` and
+   `duplicate_of` = the original's `BILL-…` ID. A duplicate never crashes an insert.
+
+Claims are loaded in `(submitted_on, claim_id)` order (`scripts/load.py`; the API inserts as claims arrive),
+so the first copy is the original. **R5** rejects any claim with an `is_duplicate` bill.
+- **Index scope:** the index covers only originals (`is_duplicate = FALSE`), so any number of duplicates
+  can be stored.
+- **Bills without a vendor or bill number** can't be matched, so they are left out of the index.
+- **Race-safe:** two requests inserting the same bill at once can't both store it as an original, because
+  the index decides.
 
 ## Cross-claim rules in SQL
-<!-- Daily meal cap: this claim + the employee's earlier claims by (submitted_on, claim_id) + claims_history,
-     excluding duplicates, counting earlier claims whatever their decision. Query + window-function version. -->
+**R6, the daily meal cap,** is one SQL statement in `meal_total_for_day(conn, employee_id, day, claim_id)`. It
+returns `SUM(amount)` over a `UNION ALL` of three sets:
+1. **This claim's** meal bills dated `day`.
+2. **The employee's earlier claims:** meal bills dated `day`, where earlier means
+   `(c.submitted_on, c.claim_id) < (current.submitted_on, current.claim_id)`, a row comparison that gives
+   the same order the claims are processed in.
+3. **`claims_history`** meals for that employee and day, with `DISTINCT ON` the bill identity, so an exact
+   copy in the history counts once.
+
+Bills with `is_duplicate = true` are excluded, so a duplicated meal isn't counted twice. R6 compares
+the total with the policy's daily meal cap. Earlier claims count **whatever their decision**, which is a documented
+limitation. The rule code never loops over claims in Python.
+
+**R5 (duplicates)** is the unique index above plus `find_duplicate_bill` for the history.
 
 ## Indexes and query plans
 
@@ -59,10 +118,44 @@ and the 50,000-row `claims_history`.
   `python scripts/capture_plans.py`. The script leaves every index in `db/indexes.sql` created.
 
 ## Partitioning design (50M rows)
-<!-- Strategy, queries it speeds up, queries it slows down, archiving. -->
+At 50,000 rows `claims_history` needs no partitioning: the indexes above make every lookup under 0.1 ms.
+At **50M rows** (1,000× more) we would partition it like this:
+
+**Strategy: `RANGE (claim_date)`, one partition per month.**
+- **Every history query in the system filters on one date.** `meal_total_for_day` filters on
+  `claim_date = day`, and `find_duplicate_bill` on `claim_date = bill date`, so the planner prunes to a
+  single partition.
+- **Archiving is cheap.** Old months can be detached (`ALTER TABLE … DETACH PARTITION`) and dropped or moved
+  to cheaper storage, with no `DELETE` and no table-wide vacuum.
+- **Indexes stay small.** Each month's B-trees hold about 1/36 of today's rows (about 1.4M rows per month at
+  50M), so they stay cached.
+- **Hash on `employee_id` was rejected.** It would prune the meal query too, but not the duplicate lookup
+  (no employee in that query), and it can't archive by age.
+
+**Demonstrated on the loaded data:** [`db/partitioning/claims_history_partitioned.sql`](../db/partitioning/claims_history_partitioned.sql)
+builds `claims_history_part`, a copy of the 50K rows in 36 monthly partitions (2023-01 to 2025-12) plus a
+default partition. The two history indexes are declared once on the parent. It is a demonstration, not part
+of `make schema`, and leaves `claims_history` untouched.
+
+| Query | Plan on the partitioned copy | File |
+|---|---|---|
+| `meal_total_for_day`, history part (EMP-0297, 2023-10-14) | **Only `claims_history_part_2023_10` scanned** (Index Scan), 5 buffers, 0.081 ms | [`partition_meal_total_pruned.txt`](../db/plans/partition_meal_total_pruned.txt) |
+| `find_duplicate_bill`, history part (2024-04-06) | **Only `claims_history_part_2024_04` scanned** (Index Scan), 6 buffers, 0.051 ms | [`partition_duplicate_pruned.txt`](../db/plans/partition_duplicate_pruned.txt) |
+| An employee's whole history (no date filter) | **All 37 partitions visited**, 2,945 buffers, 1.061 ms, plus 3.4 ms planning | [`partition_no_date_all_partitions.txt`](../db/plans/partition_no_date_all_partitions.txt) |
+
+**What it costs:**
+- **Queries without a date get slower.** The last row above visits every partition and plans longer.
+  The API's `claims_by_employee` always takes a date range, so it prunes to the months in range.
+- **A unique key must include `claim_date`,** so the primary key is `(history_id, claim_date)`.
+- **Partitions must exist before rows arrive.** A monthly job (or `pg_partman`) creates next month's
+  partition, and the `DEFAULT` partition catches anything early or late.
+
+**How to adopt it:** load into `claims_history_part`, then swap names in one transaction. The queries don't
+change, because pruning is automatic.
 
 ## Schema change
-<!-- The data-layer change and why no rewrite was needed. -->
+The kickoff's data-layer change is v1.1 below. Two columns were added by a migration, and no table, query
+or index had to be rewritten.
 
 ### v1.1 (kickoff): `claims.manager_note`, `bills.currency`
 

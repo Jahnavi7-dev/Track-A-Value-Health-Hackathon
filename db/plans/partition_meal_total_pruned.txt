@@ -1,0 +1,12 @@
+-- meal_total_for_day, history part, on claims_history_part (partitioned by month on claim_date)
+-- EMP-0297 on 2023-10-14: only the 2023-10 partition is scanned (36 monthly partitions + default)
+Aggregate  (cost=8.31..8.32 rows=1 width=32) (actual time=0.061..0.062 rows=1 loops=1)
+  Buffers: shared hit=5
+  ->  Index Scan using claims_history_part_2023_10_employee_id_claim_date_category_idx on claims_history_part_2023_10 claims_history_part  (cost=0.28..8.30 rows=1 width=7) (actual time=0.047..0.056 rows=3 loops=1)
+        Index Cond: ((employee_id = 'EMP-0297'::text) AND (claim_date = '2023-10-14'::date))
+        Filter: (lower(category) = 'meals'::text)
+        Buffers: shared hit=5
+Planning:
+  Buffers: shared hit=376
+Planning Time: 0.563 ms
+Execution Time: 0.081 ms

@@ -1,0 +1,262 @@
+-- The cost: a query with no claim_date filter (an employee's whole history) visits every partition
+Aggregate  (cost=415.34..415.35 rows=1 width=8) (actual time=0.716..0.724 rows=1 loops=1)
+  Buffers: shared hit=167
+  ->  Append  (cost=4.29..415.09 rows=99 width=0) (actual time=0.034..0.704 rows=102 loops=1)
+        Buffers: shared hit=167
+        ->  Bitmap Heap Scan on claims_history_part_2023_01 claims_history_part_1  (cost=4.29..10.26 rows=2 width=0) (actual time=0.033..0.044 rows=3 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=3
+              Buffers: shared hit=5
+              ->  Bitmap Index Scan on claims_history_part_2023_01_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.025..0.026 rows=3 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_02 claims_history_part_2  (cost=4.29..10.13 rows=2 width=0) (actual time=0.020..0.036 rows=4 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=4
+              Buffers: shared hit=6
+              ->  Bitmap Index Scan on claims_history_part_2023_02_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.017..0.017 rows=4 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_03 claims_history_part_3  (cost=4.29..10.20 rows=2 width=0) (actual time=0.018..0.018 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2023_03_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.012..0.013 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_04 claims_history_part_4  (cost=4.29..10.20 rows=2 width=0) (actual time=0.014..0.014 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2023_04_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.009..0.010 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_05 claims_history_part_5  (cost=4.29..10.26 rows=2 width=0) (actual time=0.014..0.015 rows=0 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Buffers: shared hit=2
+              ->  Bitmap Index Scan on claims_history_part_2023_05_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.014..0.014 rows=0 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_06 claims_history_part_6  (cost=4.29..10.20 rows=2 width=0) (actual time=0.020..0.024 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2023_06_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.015..0.015 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_07 claims_history_part_7  (cost=4.29..10.26 rows=2 width=0) (actual time=0.019..0.027 rows=3 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=3
+              Buffers: shared hit=5
+              ->  Bitmap Index Scan on claims_history_part_2023_07_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.014..0.015 rows=3 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_08 claims_history_part_8  (cost=4.29..10.20 rows=2 width=0) (actual time=0.017..0.021 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2023_08_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.012..0.013 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_09 claims_history_part_9  (cost=4.32..15.99 rows=5 width=0) (actual time=0.017..0.027 rows=5 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=4
+              Buffers: shared hit=6
+              ->  Bitmap Index Scan on claims_history_part_2023_09_employee_id_claim_date_category_idx  (cost=0.00..4.31 rows=5 width=0) (actual time=0.013..0.013 rows=5 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_10 claims_history_part_10  (cost=4.32..15.99 rows=5 width=0) (actual time=0.016..0.028 rows=5 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=4
+              Buffers: shared hit=6
+              ->  Bitmap Index Scan on claims_history_part_2023_10_employee_id_claim_date_category_idx  (cost=0.00..4.31 rows=5 width=0) (actual time=0.011..0.011 rows=5 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_11 claims_history_part_11  (cost=4.29..10.20 rows=2 width=0) (actual time=0.008..0.008 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2023_11_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.007..0.007 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2023_12 claims_history_part_12  (cost=4.29..10.26 rows=2 width=0) (actual time=0.011..0.011 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2023_12_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.007..0.007 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_01 claims_history_part_13  (cost=4.29..10.20 rows=2 width=0) (actual time=0.016..0.017 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2024_01_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.011..0.011 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_02 claims_history_part_14  (cost=4.29..10.13 rows=2 width=0) (actual time=0.012..0.012 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2024_02_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.007..0.007 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_03 claims_history_part_15  (cost=4.29..10.26 rows=2 width=0) (actual time=0.017..0.028 rows=4 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=4
+              Buffers: shared hit=6
+              ->  Bitmap Index Scan on claims_history_part_2024_03_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.013..0.013 rows=4 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_04 claims_history_part_16  (cost=4.29..10.13 rows=2 width=0) (actual time=0.006..0.007 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2024_04_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.004..0.004 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_05 claims_history_part_17  (cost=4.29..10.26 rows=2 width=0) (actual time=0.018..0.022 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2024_05_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.013..0.013 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_06 claims_history_part_18  (cost=4.33..17.40 rows=7 width=0) (actual time=0.013..0.033 rows=7 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=7
+              Buffers: shared hit=9
+              ->  Bitmap Index Scan on claims_history_part_2024_06_employee_id_claim_date_category_idx  (cost=0.00..4.33 rows=7 width=0) (actual time=0.011..0.011 rows=7 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_07 claims_history_part_19  (cost=4.32..17.71 rows=6 width=0) (actual time=0.011..0.023 rows=6 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=5
+              Buffers: shared hit=7
+              ->  Bitmap Index Scan on claims_history_part_2024_07_employee_id_claim_date_category_idx  (cost=0.00..4.32 rows=6 width=0) (actual time=0.010..0.010 rows=6 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_08 claims_history_part_20  (cost=4.29..10.20 rows=2 width=0) (actual time=0.020..0.024 rows=3 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2024_08_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.013..0.013 rows=3 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_09 claims_history_part_21  (cost=4.29..10.13 rows=2 width=0) (actual time=0.014..0.018 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2024_09_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.012..0.012 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_10 claims_history_part_22  (cost=4.29..10.13 rows=2 width=0) (actual time=0.015..0.026 rows=4 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=4
+              Buffers: shared hit=6
+              ->  Bitmap Index Scan on claims_history_part_2024_10_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.010..0.010 rows=4 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_11 claims_history_part_23  (cost=4.29..10.13 rows=2 width=0) (actual time=0.007..0.007 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2024_11_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.006..0.006 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2024_12 claims_history_part_24  (cost=4.32..16.24 rows=5 width=0) (actual time=0.012..0.021 rows=5 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=5
+              Buffers: shared hit=7
+              ->  Bitmap Index Scan on claims_history_part_2024_12_employee_id_claim_date_category_idx  (cost=0.00..4.31 rows=5 width=0) (actual time=0.010..0.010 rows=5 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_01 claims_history_part_25  (cost=4.29..10.26 rows=2 width=0) (actual time=0.014..0.015 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2025_01_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.010..0.010 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_02 claims_history_part_26  (cost=4.29..10.13 rows=2 width=0) (actual time=0.011..0.015 rows=4 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=3
+              Buffers: shared hit=5
+              ->  Bitmap Index Scan on claims_history_part_2025_02_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.006..0.006 rows=4 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_03 claims_history_part_27  (cost=4.29..10.20 rows=2 width=0) (actual time=0.011..0.012 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2025_03_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.010..0.010 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_04 claims_history_part_28  (cost=4.29..10.26 rows=2 width=0) (actual time=0.008..0.009 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2025_04_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.004..0.005 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_05 claims_history_part_29  (cost=4.29..10.20 rows=2 width=0) (actual time=0.008..0.008 rows=1 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=1
+              Buffers: shared hit=3
+              ->  Bitmap Index Scan on claims_history_part_2025_05_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.003..0.003 rows=1 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_06 claims_history_part_30  (cost=4.29..10.20 rows=2 width=0) (actual time=0.014..0.022 rows=3 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=3
+              Buffers: shared hit=5
+              ->  Bitmap Index Scan on claims_history_part_2025_06_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.007..0.007 rows=3 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_07 claims_history_part_31  (cost=4.29..10.20 rows=2 width=0) (actual time=0.010..0.014 rows=2 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2025_07_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.009..0.009 rows=2 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_08 claims_history_part_32  (cost=4.32..17.71 rows=6 width=0) (actual time=0.011..0.020 rows=6 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=5
+              Buffers: shared hit=7
+              ->  Bitmap Index Scan on claims_history_part_2025_08_employee_id_claim_date_category_idx  (cost=0.00..4.32 rows=6 width=0) (actual time=0.006..0.006 rows=6 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_09 claims_history_part_33  (cost=4.29..10.26 rows=2 width=0) (actual time=0.011..0.016 rows=3 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=3
+              Buffers: shared hit=5
+              ->  Bitmap Index Scan on claims_history_part_2025_09_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.007..0.007 rows=3 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_10 claims_history_part_34  (cost=4.32..17.71 rows=6 width=0) (actual time=0.016..0.026 rows=6 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=6
+              Buffers: shared hit=8
+              ->  Bitmap Index Scan on claims_history_part_2025_10_employee_id_claim_date_category_idx  (cost=0.00..4.32 rows=6 width=0) (actual time=0.011..0.011 rows=6 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_11 claims_history_part_35  (cost=4.29..10.20 rows=2 width=0) (actual time=0.008..0.012 rows=3 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=2
+              Buffers: shared hit=4
+              ->  Bitmap Index Scan on claims_history_part_2025_11_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.006..0.006 rows=3 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Bitmap Heap Scan on claims_history_part_2025_12 claims_history_part_36  (cost=4.29..10.26 rows=2 width=0) (actual time=0.011..0.015 rows=3 loops=1)
+              Recheck Cond: (employee_id = 'EMP-0297'::text)
+              Heap Blocks: exact=3
+              Buffers: shared hit=5
+              ->  Bitmap Index Scan on claims_history_part_2025_12_employee_id_claim_date_category_idx  (cost=0.00..4.29 rows=2 width=0) (actual time=0.006..0.006 rows=3 loops=1)
+                    Index Cond: (employee_id = 'EMP-0297'::text)
+                    Buffers: shared hit=2
+        ->  Seq Scan on claims_history_part_default claims_history_part_37  (cost=0.00..0.00 rows=1 width=0) (actual time=0.002..0.002 rows=0 loops=1)
+              Filter: (employee_id = 'EMP-0297'::text)
+Planning:
+  Buffers: shared hit=2945
+Planning Time: 3.409 ms
+Execution Time: 1.061 ms
