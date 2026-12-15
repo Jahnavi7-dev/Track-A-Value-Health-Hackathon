@@ -19,7 +19,15 @@ from jsonschema import Draft202012Validator
 from src.api import main, storage
 
 CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"
-FORM_FIELDS = ("employee_id", "grade", "trip_purpose", "travel_start", "travel_end", "submitted_on", "prior_approval_id")
+FORM_FIELDS = (
+    "employee_id",
+    "grade",
+    "trip_purpose",
+    "travel_start",
+    "travel_end",
+    "submitted_on",
+    "prior_approval_id",
+)
 
 
 def validator(name: str) -> Draft202012Validator:
