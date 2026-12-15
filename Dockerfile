@@ -27,8 +27,11 @@ RUN useradd --create-home --uid 10001 app \
     && chown -R app:app data
 USER app
 
+# Port 8000, or the one a host assigns in PORT (Render, Railway, Fly.io).
+ENV PORT=8000
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+    CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/health', timeout=4)"
 
-CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# exec: uvicorn becomes PID 1 and receives the host's stop signal directly.
+CMD ["sh", "-c", "exec uvicorn src.api.main:app --host 0.0.0.0 --port \"$PORT\" --proxy-headers --forwarded-allow-ips='*'"]

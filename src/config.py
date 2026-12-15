@@ -96,12 +96,20 @@ def get_settings() -> Settings:
         database_url=_str("DATABASE_URL"),
         data_version=_choice("DATA_VERSION", DEFAULT_DATA_VERSION, DATA_VERSIONS, str.upper),
         seed=_int("SEED", DEFAULT_SEED, minimum=0),
-        git_sha=_str("GIT_SHA"),
+        git_sha=_git_sha(),
     )
 
 
 def _str(name: str) -> str:
     return os.environ.get(name, "").strip()
+
+
+def _git_sha() -> str:
+    """GIT_SHA (make run, Docker build), else the commit a host deployed (Render: RENDER_GIT_COMMIT), short."""
+    sha = _str("GIT_SHA")
+    if sha and sha != "unknown":  # the Dockerfile's default when no build argument was given
+        return sha
+    return _str("RENDER_GIT_COMMIT")[:7]
 
 
 def _choice(name: str, default: str, allowed: tuple[str, ...], normalise) -> str:
