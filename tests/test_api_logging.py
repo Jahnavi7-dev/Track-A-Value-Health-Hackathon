@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from src.api.logging_setup import JsonFormatter, setup_logging, log_event, request_id_var
+from src.api.logging_setup import JsonFormatter, log_event, request_id_var, setup_logging
 
 
 @pytest.fixture

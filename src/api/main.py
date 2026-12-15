@@ -15,12 +15,14 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import subprocess
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Path as PathParam, Query, Request
+from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Path as PathParam
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -111,8 +113,11 @@ async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
 
 @functools.lru_cache(maxsize=1)
 def _git_sha() -> str:
+    git = shutil.which("git")
+    if git is None:
+        return "unknown"
     try:
-        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=2)
+        out = subprocess.run([git, "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=2)  # noqa: S603 (fixed args)
         return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else "unknown"
     except Exception:
         return "unknown"
@@ -155,11 +160,11 @@ def _bill_text(i: int, bill: dict) -> str:
     try:
         data = base64.b64decode(bill["pdf_base64"], validate=True)
     except (binascii.Error, ValueError):
-        raise ApiError(422, "validation_error", [{"loc": f"bills/{i}/pdf_base64", "message": "not valid base64"}])
+        raise ApiError(422, "validation_error", [{"loc": f"bills/{i}/pdf_base64", "message": "not valid base64"}]) from None
     try:
         return pdf_to_text(data)
     except PdfTextError as exc:
-        raise ApiError(422, "validation_error", [{"loc": f"bills/{i}/pdf_base64", "message": str(exc)}])
+        raise ApiError(422, "validation_error", [{"loc": f"bills/{i}/pdf_base64", "message": str(exc)}]) from exc
 
 
 def _create_claim(body: dict, db: BoundDB) -> dict:
@@ -168,7 +173,7 @@ def _create_claim(body: dict, db: BoundDB) -> dict:
     claim = {f: body.get(f) for f in _FORM_FIELDS}                            # missing form fields -> null (R1)
     claim["claim_id"] = claim_id
     claim["bills"] = [{"bill_id": bid, "source_file": b["filename"], "raw_text": text, "extracted": {}}
-                      for bid, b, text in zip(bill_ids, body["bills"], texts)]
+                      for bid, b, text in zip(bill_ids, body["bills"], texts, strict=True)]
     stored = db.insert_claim(extract_claim(claim))                           # LLM or regex; never raises
     dups = [b["bill_id"] for b in stored["bills"] if b.get("is_duplicate")]
     logger.info("claim_stored claim_id=%s bills=%d duplicates=%s", claim_id, len(bill_ids), ",".join(dups) or "-")
@@ -220,8 +225,8 @@ def version():
 async def create_claim(request: Request, db: BoundDB = Depends(storage.get_db)):
     try:
         body = await request.json()
-    except Exception:
-        raise ApiError(422, "validation_error", [{"loc": "body", "message": "request body is not valid JSON"}])
+    except ValueError:  # json.JSONDecodeError and UnicodeDecodeError are both ValueErrors
+        raise ApiError(422, "validation_error", [{"loc": "body", "message": "request body is not valid JSON"}]) from None
     _validate_submission(body)
     return await run_in_threadpool(_create_claim, body, db)  # extraction blocks: keep it off the event loop
 
