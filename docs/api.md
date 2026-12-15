@@ -40,7 +40,7 @@ the engine, has that request's `request_id`, so one request can be traced end to
 ```bash
 curl -s -X POST localhost:8000/claims/CLM-0001/decide -H 'X-Request-ID: check-1'
 # server log:
-# {"level": "INFO", "logger": "src.api", "event": "decision", "request_id": "check-1",
+# {"level": "INFO", "logger": "src.api.services", "event": "decision", "request_id": "check-1",
 #  "claim_id": "CLM-0001", "decision": "APPROVE", "rule_id": "R0", "model_version": "rules-v1+regex", ...}
 # {"level": "INFO", "logger": "src.api.access", "event": "request", "request_id": "check-1",
 #  "method": "POST", "path": "/claims/CLM-0001/decide", "status": 200, "latency_ms": 1.5}

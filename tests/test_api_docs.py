@@ -9,7 +9,6 @@ import re
 from pathlib import Path
 
 import pytest
-from fastapi.routing import APIRoute
 
 from src.api import main
 
@@ -19,12 +18,8 @@ ROW = re.compile(r"^\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|\s*`([^`]+)`", re.MULTI
 
 
 def api_routes() -> set[tuple[str, str]]:
-    return {
-        (method, route.path)
-        for route in main.app.routes
-        if isinstance(route, APIRoute) and route.include_in_schema
-        for method in route.methods
-    }
+    """Every documented operation, from the OpenAPI schema (public and stable, unlike app.routes internals)."""
+    return {(method.upper(), path) for path, ops in main.app.openapi()["paths"].items() for method in ops}
 
 
 def documented(path: Path) -> set[tuple[str, str]]:
