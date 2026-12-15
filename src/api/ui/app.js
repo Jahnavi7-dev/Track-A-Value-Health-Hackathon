@@ -65,20 +65,46 @@ async function submitAndDecide(submission) {
 
 // ------------------------------------------------------------------ status bar
 
-async function loadStatus() {
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// /health, retried: right after a deploy, or while a sleeping free-plan service wakes up, the host's
+// proxy can answer with an HTML error page for a few seconds. Returns null if it never answers JSON.
+async function fetchHealth(attempts = 6) {
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const response = await fetch("/health", { cache: "no-store" });
+      if (response.headers.get("content-type")?.includes("application/json")) {
+        return { ok: response.ok, body: await response.json() };
+      }
+    } catch {
+      // network error: retry below
+    }
+    if (i < attempts - 1) {
+      $("#chip-health").textContent = "API starting…";
+      await sleep(2000 * (i + 1)); // 2, 4, 6, 8, 10 s: about 30 s in all
+    }
+  }
+  return null;
+}
+
+async function loadHealth() {
   const health = $("#chip-health");
-  try {
-    const response = await fetch("/health");
-    const body = await response.json();
-    health.textContent = `API ${body.status}`;
-    health.className = `chip ${response.ok ? "ok" : "bad"}`;
-    // With in-memory storage the database isn't used, so its state is information, not an alarm.
-    const db = body.storage === "memory" && body.db !== "ok" ? "no database yet" : `db ${body.db}`;
-    $("#chip-storage").textContent = `storage ${body.storage} · ${db}`;
-  } catch {
+  const result = await fetchHealth();
+  if (!result) {
     health.textContent = "health unreachable";
     health.className = "chip bad";
+    return;
   }
+  const { ok, body } = result;
+  health.textContent = `API ${body.status}`;
+  health.className = `chip ${ok ? "ok" : "bad"}`;
+  // With in-memory storage the database isn't used, so its state is information, not an alarm.
+  const db = body.storage === "memory" && body.db !== "ok" ? "no database yet" : `db ${body.db}`;
+  $("#chip-storage").textContent = `storage ${body.storage} · ${db}`;
+}
+
+async function loadStatus() {
+  await loadHealth();
   try {
     const { data } = await api("GET", "/version");
     $("#chip-version").textContent = `${data.commit_sha} · ${data.model_version}`;
@@ -306,7 +332,7 @@ async function runAllSamples() {
     summary.className = "demo-summary fail";
   } finally {
     button.disabled = false;
-    loadStatus();
+    loadHealth();
   }
 }
 
@@ -335,6 +361,7 @@ function init() {
   $("#run-samples").addEventListener("click", runAllSamples);
   resetForm();
   loadStatus();
+  setInterval(loadHealth, 60000); // keep the chip true while the page stays open
   // /ui/?demo runs every sample on load: handy for presenting, and for a headless smoke check.
   if (new URLSearchParams(location.search).has("demo")) runAllSamples();
 }
