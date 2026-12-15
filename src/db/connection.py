@@ -10,7 +10,7 @@ def get_connection():
 
     database_url = os.getenv(
         "DATABASE_URL",
-        "postgresql://claims:claims@localhost:5432/claims"
+        "postgresql://claims:claims@localhost:5433/claims"  # docker-compose.yml publishes 5433
     )
 
     try:

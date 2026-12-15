@@ -1,7 +1,23 @@
+"""Load the database: the 50K claims history (COPY) and the extracted claims (insert_claim).
+
+    make data   (generate_history / import -> extract_all -> load)
+    python scripts/load.py
+
+1. Checks the schema is v1.1 (db/migrations/002_v11.sql applied).
+2. Loads data/history/claims_history.csv into claims_history with COPY, generating it first with
+   scripts/generate_history.py if missing. Skipped if the table already holds exactly the CSV's rows;
+   any other non-zero count is an error (never a silent double load).
+3. Loads the claims with their extracted blocks from data/extracted/ (scripts/extract_all.py, run here
+   first for any claim that is missing or stale there), in (submitted_on, claim_id) order through
+   insert_claim, so duplicates are flagged as in the API. Claims already in the database are skipped.
+4. ANALYZE, so the planner has statistics for the loaded data.
+
+DATABASE_URL comes from src/config.py (.env, or the environment; .env.example uses port 5433).
+"""
 
 import csv
 import json
-import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,70 +26,73 @@ import psycopg
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.db.queries import insert_claim
-
+from scripts import extract_all  # noqa: E402
+from src.config import get_settings  # noqa: E402
+from src.db.queries import insert_claim  # noqa: E402
 
 # =====================================================
 # 1. PROJECT PATHS
 # =====================================================
 
 CLAIMS_DIR = ROOT / "data" / "claims"
+EXTRACTED_DIR = extract_all.EXTRACTED_DIR
 HISTORY_FILE = ROOT / "data" / "history" / "claims_history.csv"
+HISTORY_SCRIPT = ROOT / "scripts" / "generate_history.py"
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://claims:claims@localhost:5432/claims"
-)
+# CSV column -> claims_history column, in CSV order.
+HISTORY_COLUMNS = {
+    "employee_id": "employee_id",
+    "date": "claim_date",
+    "vendor": "vendor",
+    "bill_number": "bill_number",
+    "amount": "amount",
+    "category": "category",
+}
 
 
 # =====================================================
-# 2. VERIFY HISTORICAL DATA
+# 2. LOAD HISTORICAL DATA (COPY)
 # =====================================================
 
-def verify_history(conn):
+def load_history(conn):
+    """COPY the 50K history into claims_history (generate the CSV first if missing)."""
 
     if not HISTORY_FILE.exists():
-        raise FileNotFoundError(
-            f"History CSV not found: {HISTORY_FILE}"
-        )
+        print(f"History CSV not found; generating it: {HISTORY_SCRIPT.relative_to(ROOT)}")
+        subprocess.run([sys.executable, str(HISTORY_SCRIPT)], check=True, cwd=ROOT)  # noqa: S603 (fixed args)
 
-    with open(HISTORY_FILE, "r", newline="", encoding="utf-8") as file:
-
-        reader = csv.DictReader(file)
-
-        expected = {
-            "employee_id",
-            "date",
-            "vendor",
-            "bill_number",
-            "amount",
-            "category"
-        }
-
-        if not expected.issubset(reader.fieldnames or []):
-            raise ValueError("History CSV columns are incorrect.")
-
-        expected_count = sum(1 for _ in reader)
+    with open(HISTORY_FILE, newline="", encoding="utf-8") as file:
+        reader = csv.reader(file)
+        header = next(reader)
+        if header != list(HISTORY_COLUMNS):
+            raise ValueError(f"History CSV columns are {header}, expected {list(HISTORY_COLUMNS)}.")
+        csv_count = sum(1 for _ in reader)
 
     with conn.cursor() as cur:
         cur.execute("SELECT COUNT(*) FROM claims_history")
-        actual_count = cur.fetchone()[0]
+        db_count = cur.fetchone()[0]
 
-    if actual_count == expected_count:
-        print(
-            f"History verified: {actual_count} records already loaded."
-        )
+        if db_count == csv_count:
+            print(f"History already loaded: {db_count} records.")
+            return
+        if db_count != 0:
+            raise RuntimeError(
+                f"claims_history holds {db_count} rows but the CSV has {csv_count}. "
+                "Empty the table (TRUNCATE claims_history) and load again."
+            )
 
-    elif actual_count == 0:
-        raise RuntimeError(
-            "History table is empty. Load historical data first."
-        )
+        columns = ", ".join(HISTORY_COLUMNS.values())
+        with cur.copy(f"COPY claims_history ({columns}) FROM STDIN WITH (FORMAT csv, HEADER true)") as copy:
+            with open(HISTORY_FILE, "rb") as file:
+                while chunk := file.read(1 << 16):
+                    copy.write(chunk)
 
-    else:
-        raise RuntimeError(
-            f"History count mismatch. Database: {actual_count}, "
-            f"CSV: {expected_count}."
-        )
+        cur.execute("SELECT COUNT(*) FROM claims_history")
+        loaded = cur.fetchone()[0]
+
+    if loaded != csv_count:
+        raise RuntimeError(f"COPY loaded {loaded} history rows, expected {csv_count}.")
+    print(f"History loaded with COPY: {loaded} records.")
 
 
 # =====================================================
@@ -112,7 +131,7 @@ def verify_schema_v11(conn):
 
 
 # =====================================================
-# 4. LOAD EXPENSE CLAIMS
+# 4. LOAD EXPENSE CLAIMS (WITH EXTRACTED BLOCKS)
 # =====================================================
 
 def load_claims(conn):
@@ -122,7 +141,14 @@ def load_claims(conn):
             f"Claims directory not found: {CLAIMS_DIR}"
         )
 
-    claim_files = sorted(CLAIMS_DIR.glob("*.json"))
+    # Extracted blocks come from scripts/extract_all.py; run it for anything missing or stale.
+    if extract_all.pending(force=False):
+        extract_all.main([])
+
+    claim_files = sorted(EXTRACTED_DIR.glob("CLM-*.json"))
+    expected = {p.name for p in CLAIMS_DIR.glob("CLM-*.json")}
+    if {p.name for p in claim_files} != expected:
+        raise RuntimeError(f"{EXTRACTED_DIR} doesn't match {CLAIMS_DIR}: run scripts/extract_all.py --force")
 
     if not claim_files:
         raise RuntimeError("No claim JSON files found.")
@@ -132,7 +158,7 @@ def load_claims(conn):
     # Read and validate all claim files first
     for claim_file in claim_files:
 
-        with open(claim_file, "r", encoding="utf-8") as file:
+        with open(claim_file, encoding="utf-8") as file:
             claim = json.load(file)
 
         if not isinstance(claim, dict):
@@ -188,13 +214,17 @@ def load_claims(conn):
 
 def main():
 
-    with psycopg.connect(DATABASE_URL) as conn:
+    database_url = get_settings().require_database_url()
 
-        verify_history(conn)
+    with psycopg.connect(database_url) as conn:
+
         verify_schema_v11(conn)
+        load_history(conn)
         load_claims(conn)
 
         with conn.cursor() as cur:
+
+            cur.execute("ANALYZE")
 
             cur.execute("SELECT COUNT(*) FROM claims")
             claim_count = cur.fetchone()[0]
@@ -202,9 +232,13 @@ def main():
             cur.execute("SELECT COUNT(*) FROM bills")
             bill_count = cur.fetchone()[0]
 
+            cur.execute("SELECT COUNT(*) FROM claims_history")
+            history_count = cur.fetchone()[0]
+
         print("\nDATABASE LOAD COMPLETED")
         print(f"Total claims in database: {claim_count}")
         print(f"Total bills in database: {bill_count}")
+        print(f"Total history rows in database: {history_count}")
 
 
 if __name__ == "__main__":

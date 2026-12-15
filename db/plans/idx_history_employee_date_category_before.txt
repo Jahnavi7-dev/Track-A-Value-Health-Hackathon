@@ -1,0 +1,38 @@
+Aggregate  (cost=1637.53..1637.54 rows=1 width=32) (actual time=1.675..1.676 rows=1 loops=1)
+  Buffers: shared hit=626
+  ->  Append  (cost=0.00..1637.52 rows=3 width=6) (actual time=1.673..1.675 rows=2 loops=1)
+        Buffers: shared hit=626
+        ->  Seq Scan on bills b  (cost=0.00..11.44 rows=1 width=5) (actual time=0.015..0.015 rows=0 loops=1)
+              Filter: ((NOT is_duplicate) AND (claim_id = 'CLM-0064'::text) AND (bill_date = '2023-10-14'::date) AND (lower(category) = 'meal'::text))
+              Rows Removed by Filter: 122
+              Buffers: shared hit=9
+        ->  Nested Loop  (cost=0.00..18.01 rows=1 width=5) (actual time=0.008..0.008 rows=0 loops=1)
+              Join Filter: (ROW(c.submitted_on, c.claim_id) < ROW(current_claim.submitted_on, current_claim.claim_id))
+              Buffers: shared hit=9
+              ->  Nested Loop  (cost=0.00..14.57 rows=1 width=18) (actual time=0.008..0.008 rows=0 loops=1)
+                    Join Filter: (c.claim_id = b_1.claim_id)
+                    Buffers: shared hit=9
+                    ->  Seq Scan on bills b_1  (cost=0.00..11.13 rows=1 width=14) (actual time=0.007..0.007 rows=0 loops=1)
+                          Filter: ((NOT is_duplicate) AND (bill_date = '2023-10-14'::date) AND (lower(category) = 'meal'::text))
+                          Rows Removed by Filter: 122
+                          Buffers: shared hit=9
+                    ->  Seq Scan on claims c  (cost=0.00..3.42 rows=1 width=13) (never executed)
+                          Filter: (employee_id = 'EMP-0297'::text)
+              ->  Seq Scan on claims current_claim  (cost=0.00..3.42 rows=1 width=13) (never executed)
+                    Filter: (claim_id = 'CLM-0064'::text)
+        ->  Subquery Scan on h  (cost=1608.03..1608.05 rows=1 width=7) (actual time=1.650..1.651 rows=2 loops=1)
+              Buffers: shared hit=608
+              ->  Unique  (cost=1608.03..1608.04 rows=1 width=99) (actual time=1.650..1.651 rows=2 loops=1)
+                    Buffers: shared hit=608
+                    ->  Sort  (cost=1608.03..1608.03 rows=1 width=99) (actual time=1.650..1.650 rows=3 loops=1)
+                          Sort Key: (COALESCE(claims_history.vendor, ('HIST-'::text || (claims_history.history_id)::text))), (COALESCE(claims_history.bill_number, ('HIST-'::text || (claims_history.history_id)::text))), claims_history.amount, claims_history.category, claims_history.history_id
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=608
+                          ->  Seq Scan on claims_history  (cost=0.00..1608.02 rows=1 width=99) (actual time=0.959..1.648 rows=3 loops=1)
+                                Filter: ((employee_id = 'EMP-0297'::text) AND (claim_date = '2023-10-14'::date) AND (lower(category) = 'meals'::text))
+                                Rows Removed by Filter: 49997
+                                Buffers: shared hit=608
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.076 ms
+Execution Time: 1.685 ms
