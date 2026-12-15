@@ -30,7 +30,7 @@ FORM_FIELDS = (
     "travel_end",
     "submitted_on",
     "prior_approval_id",
-    "manager_note",  # v1.1, R14
+    "manager_note",  # v1.1: needed when a bill is dated on a weekend (R14)
 )
 
 _VALIDATOR = Draft202012Validator(SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)

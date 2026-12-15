@@ -2,7 +2,9 @@
 // Every value from the server is shown with textContent, never innerHTML, so bill text can't inject markup.
 "use strict";
 
-const FORM_FIELDS = ["employee_id", "grade", "trip_purpose", "travel_start", "travel_end", "submitted_on", "prior_approval_id"];
+const FORM_FIELDS = [
+  "employee_id", "grade", "trip_purpose", "travel_start", "travel_end", "submitted_on", "prior_approval_id", "manager_note",
+];
 const SAMPLES = [
   "mock_01_approve_meal.json",
   "mock_02_reject_meal_cap.json",
@@ -17,6 +19,7 @@ const RULES = {
   R4: "Submit on time", R5: "No duplicate bills", R6: "Daily meal cap", R7: "No alcohol",
   R8: "When cabs are allowed", R9: "Cab ride cap", R10: "Hotel rate needs approval",
   R11: "Train class by grade", R12: "GST invoice for hotels", R13: "Unclear total",
+  R14: "Weekend manager note", R15: "Claims in INR only", R16: "Hotel nights within the trip",
 };
 const BILL_COLUMNS = [
   ["vendor", "Vendor"], ["category", "Category"], ["bill_date", "Date"], ["bill_time", "Time"],
