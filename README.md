@@ -13,7 +13,7 @@ an audit record. **The LLM extracts; the code decides.**
 
 | | |
 |---|---|
-| **Deployed URL** | Not deployed. A Render Blueprint is ready ([`render.yaml`](render.yaml), [runbook](docs/runbook.md#deploy)) |
+| **Deployed URL** | **<https://expense-claim-checker-cwg8.onrender.com/>**: the UI and the API on one Render service. Live demo: [`/ui/?demo`](https://expense-claim-checker-cwg8.onrender.com/ui/?demo) (6/6) · API docs: [`/docs`](https://expense-claim-checker-cwg8.onrender.com/docs) · [`/health`](https://expense-claim-checker-cwg8.onrender.com/health) · [`/version`](https://expense-claim-checker-cwg8.onrender.com/version). Free plan: the first request after 15 idle minutes takes about a minute |
 | **Metric** | Decision accuracy on our sealed test set (34 claims), next to a baseline and an "always APPROVE" line |
 | **Results** | Test **100.0% (34/34)** vs baseline 88.2% · Dev **100.0% (80/80)** vs baseline 93.8% ([details](#results)) |
 | **Stack** | Python 3.10+ · PostgreSQL 16 · FastAPI · regex extraction by default, optional LLM (Gemini, Groq, Ollama) |
