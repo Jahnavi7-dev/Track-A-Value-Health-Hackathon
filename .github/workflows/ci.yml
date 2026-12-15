@@ -1,0 +1,95 @@
+# CI: lint, tests on the lowest and a current Python, a fresh-clone run of the README commands,
+# and the Docker image. Every job works without an LLM key (LLM_PROVIDER=none).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install ruff==0.17.7
+      - name: Lint the API (blocking; same as make lint)
+        run: |
+          ruff check src/api src/config.py tests/test_api_*.py
+          ruff format --check src/api src/config.py tests/test_api_*.py
+      - name: Lint the whole repo (report only; same as make lint-all)
+        continue-on-error: true
+        run: ruff check . --output-format github
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: claims
+          POSTGRES_PASSWORD: claims
+          POSTGRES_DB: claims
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U claims" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://claims:claims@localhost:5432/claims
+      LLM_PROVIDER: none
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  fresh-clone:
+    # What a judge does: follow the README on a clean checkout, then hit /health and /version.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: make doctor PYTHON=python3.10
+      - run: make setup PYTHON=python3.10
+      - run: make test
+      - name: make run, then /health and /version
+        run: |
+          make run > api.log 2>&1 &
+          for i in $(seq 30); do curl -fsS localhost:8000/health && break; sleep 1; done
+          curl -fsS localhost:8000/health | tee health.json && grep -q '"status":"ok"' health.json
+          sha=$(curl -fsS localhost:8000/version | python -c 'import json,sys; print(json.load(sys.stdin)["commit_sha"])')
+          echo "commit_sha=$sha"; test "$sha" = "$(git rev-parse --short HEAD)"
+      - if: failure()
+        run: cat api.log
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make docker-build
+      - name: Image serves /health as a non-root user
+        run: |
+          cp .env.example .env
+          docker run -d --name api -p 8000:8000 --env-file .env -e DATABASE_URL= expense-claim-checker:latest
+          for i in $(seq 30); do curl -fsS localhost:8000/health && break; sleep 1; done
+          curl -fsS localhost:8000/version
+          test "$(docker exec api id -u)" != "0"
+      - if: failure()
+        run: docker logs api

@@ -6,7 +6,7 @@
 | Member 1 | | |
 | Member 2 | Claude Code (VS Code extension), Claude (chat) | Extraction (regex + Gemini), rule engine, tests; planning and reviewing the agent's output |
 | Jahnavi (API, built in place of Member 3) | Claude Code (VS Code extension), Claude (chat) | FastAPI service, smoke tests, Makefile, pinned requirements |
-| Member 3 | | |
+| Member 3 | Claude Code (CLI) with a project `CLAUDE.md`, hooks (ruff after every edit; a commit guard that blocks secrets), a `contract-guardian` review subagent and a `fresh-clone-check` skill, all in `.claude/` | Config and logging, request-ID middleware, contract tests, fuzzing, Makefile, Dockerfile, CI, docs; reviewing every change against `contracts/` before each PR |
 
 ## 3 places the agent was wrong and how we caught it
 
@@ -51,3 +51,21 @@
 - **What the agent did wrong:** `.env.example` sets `DATABASE_URL`, so `/health` returned 503 on a fresh clone without Postgres, even though the API works fully with in-memory storage. The agent also added a `storage` key and a `not_configured` value that the contract doesn't define, and presented the gap as a deliberate choice.
 - **How we caught it:** Reviewing the agent's summary against `docs/team/workstream-3-api-and-production.md` (the fresh-clone step `curl localhost:8000/health`) and `contracts/interfaces.md` §3.
 - **Fix:** Aligned `/health` with the contract and with how the service is actually run (see the README run instructions).
+
+### 4. (Member 3) A requirements file that couldn't install on Python 3.10 was committed
+- **What we asked:** Merge the pinned `requirements.txt` from `main` with ours and check it installs on Python 3.10.
+- **What the agent did wrong:** It chained `install && pip check && git commit`. The install failed, because `fastapi==0.168.1` needs Python 3.11 or newer, but `pip check` then succeeded on the empty environment, so the broken file was committed.
+- **How we caught it:** We read the install output above the commit line. It said "No solution found ... fastapi==0.168.1 depends on Python>=3.11".
+- **Fix:** Pinned the last releases that support 3.10 (`fastapi==0.162.5`, `uvicorn==0.54.0`; earlier `pdfplumber==0.11.10`) in a separate fix commit. Every dependency change is now verified with a clean install in a fresh 3.10 venv, and CI installs on 3.10 on every push.
+
+### 4b. (Member 3) Request IDs vanished from logs formatted later
+- **What we asked:** Every log line written during a request should carry that request's ID, including lines from the extractor and the engine.
+- **What the agent did wrong:** The JSON formatter read the request ID from the context when a line was *formatted*, not when it was *logged*. It worked with our stderr handler, but any handler that formats later (pytest's capture, a queue handler) wrote `"-"`.
+- **How we caught it:** The agent's own new test (`test_all_log_lines_of_a_request_share_its_id`) failed with `{'-'} != {'decide-42'}`.
+- **Fix:** A log-record factory stamps the ID on each record when it is created. Checked on a real server: Member 2's extractor log line carried the API's request ID.
+
+### 4c. (Member 3) A contract change slipped through without the contract
+- **What we asked:** Stop `/health` returning 503 on a fresh clone without Postgres (found by our fresh-clone check).
+- **What the agent did wrong:** It changed `/health` to return 503 only when claims are stored in the database, and updated the code, tests and `docs/api.md`. It did not update `contracts/interfaces.md`, which still said "503 if down", although our rules say a contract change must update that file in the same change and be agreed by all three members.
+- **How we caught it:** The `contract-guardian` subagent reviewed the branch before the PR and quoted the contract line.
+- **Fix:** `interfaces.md` updated in the same PR, and the PR flagged the change for the team. The fuzzer then found a second contract-level bug: 405 responses had no `Allow` header (RFC 9110). That is fixed and has a test.
