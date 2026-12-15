@@ -1,8 +1,8 @@
 {
     "seed": 42,
-    "total_claims": 100,
-    "development_claims": 70,
-    "sealed_test_claims": 30,
+    "total_claims": 114,
+    "development_claims": 80,
+    "sealed_test_claims": 34,
     "development_percentage": 70,
     "test_percentage": 30,
     "grouping_column": "group_id",
@@ -79,7 +79,17 @@
         "CLM-0097",
         "CLM-0098",
         "CLM-0099",
-        "CLM-0100"
+        "CLM-0100",
+        "CLM-0101",
+        "CLM-0102",
+        "CLM-0104",
+        "CLM-0105",
+        "CLM-0106",
+        "CLM-0108",
+        "CLM-0109",
+        "CLM-0110",
+        "CLM-0112",
+        "CLM-0114"
     ],
     "test_claim_ids": [
         "CLM-0002",
@@ -111,6 +121,48 @@
         "CLM-0086",
         "CLM-0090",
         "CLM-0094",
-        "CLM-0096"
-    ]
+        "CLM-0096",
+        "CLM-0103",
+        "CLM-0107",
+        "CLM-0111",
+        "CLM-0113"
+    ],
+    "v11_claims": {
+        "script": "scripts/generate_claims_v11.py",
+        "seed": 1101,
+        "claim_ids": [
+            "CLM-0101",
+            "CLM-0102",
+            "CLM-0103",
+            "CLM-0104",
+            "CLM-0105",
+            "CLM-0106",
+            "CLM-0107",
+            "CLM-0108",
+            "CLM-0109",
+            "CLM-0110",
+            "CLM-0111",
+            "CLM-0112",
+            "CLM-0113",
+            "CLM-0114"
+        ],
+        "dev": [
+            "CLM-0101",
+            "CLM-0102",
+            "CLM-0104",
+            "CLM-0105",
+            "CLM-0106",
+            "CLM-0108",
+            "CLM-0109",
+            "CLM-0110",
+            "CLM-0112",
+            "CLM-0114"
+        ],
+        "test": [
+            "CLM-0103",
+            "CLM-0107",
+            "CLM-0111",
+            "CLM-0113"
+        ]
+    }
 }

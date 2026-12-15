@@ -1,0 +1,33 @@
+{
+    "claim_id": "CLM-0111",
+    "employee_id": "EMP-0711",
+    "grade": "G2",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-10",
+    "travel_end": "2026-11-12",
+    "submitted_on": "2026-11-28",
+    "prior_approval_id": null,
+    "manager_note": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00119",
+            "source_file": "data/bills/BILL-00119.txt",
+            "raw_text": "Vendor: Comfort Inn\nBill Number: V11-13683\nBill Date: 12 Nov 2026\nService: Hotel accommodation\nTotal Amount: Rs 14000\nNights: 4\nRate per Night: Rs 3500\nGSTIN: 29ABCDE1234F1Z5\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null,
+                "currency": null
+            }
+        }
+    ]
+}
