@@ -145,3 +145,28 @@ python scripts/split.py
 ```
 
 The scripts use fixed random seeds to support reproducible dataset generation and splitting.
+
+## 12. Relabelling for Policy v1.1
+
+Policy v1.1 (`policy/POLICY.md`, Section H) added R14 (weekend manager note), R15 (claims in INR only) and R16 (hotel nights within the trip). The existing 100 claims were relabelled for these rules **before any evaluation**, with `scripts/relabel_v11.py`.
+
+**Method:** labels are recomputed from the claim data and the policy only, never from the engine's output.
+
+- Only claims labelled APPROVE / R0 can change. Every other label comes from a v1.0 rule that ranks above R14 (R14 is the last rule in the Section G precedence), so it stays.
+- R14 fires when a bill is dated Saturday or Sunday and the claim has no `manager_note`. The date is read from the bill's own `Bill Date:` line, and no existing claim has a manager note (the field didn't exist in v1.0).
+- R15 and R16 can't fire on existing claims: all 108 bills are in rupees, and all 24 hotel bills are 1 night, which R16 always allows (trip nights + 1 ≥ 1).
+
+**Result:** 5 labels changed from APPROVE / R0 to NEEDS_INFO / R14.
+
+| Claim | Split |
+|---|---|
+| CLM-0004 | dev |
+| CLM-0017 | dev |
+| CLM-0021 | dev |
+| CLM-0026 | dev |
+| CLM-0031 | test |
+
+- The changes are made in `data/labels/all_labels.csv` and in the claim's split file. The `scenario` and `group_id` columns are unchanged, so these five keep their original scenario name; the label is what changed.
+- Split sizes are unchanged (70 dev, 30 test). APPROVE goes down by 4 in dev and 1 in test, and NEEDS_INFO goes up by the same.
+- The script prints only the changed claim IDs and their split, so no other sealed test label was looked at.
+- It is idempotent: running it again changes nothing. `python scripts/relabel_v11.py --check` reports what it would change without writing.
