@@ -1,6 +1,5 @@
 # Data model
 
-<!-- Owner: Member 1. Every index claimed here must have before/after plans in db/plans/. Table and column names are fixed in contracts/interfaces.md §2. -->
 
 ## Store choice
 **PostgreSQL 16**, from `docker-compose.yml` (host port `POSTGRES_PORT`, default 5433).
@@ -19,7 +18,7 @@
 ## Tables
 All in [`db/schema.sql`](../db/schema.sql). Names are fixed in `contracts/interfaces.md` §2.
 
-| Table | Key | Columns (main) | Rows (Version T) |
+| Table | Key | Columns (main) | Rows |
 |---|---|---|---|
 | `claims` | `claim_id` (`CLM-0001`) | employee_id, grade, trip_purpose, travel_start, travel_end, submitted_on, prior_approval_id, manager_note (v1.1) | 114 |
 | `bills` | `bill_id` (`BILL-00001`), FK `claim_id` → claims (`ON DELETE CASCADE`) | source_file, raw_text; the extracted fields (vendor, bill_number, bill_date, bill_time, amount, category, gst_number, nights, train_class, cab_route_tag, has_alcohol, amount_ambiguous, currency (v1.1)); is_duplicate, duplicate_of; raw_extracted `JSONB` | 122 |

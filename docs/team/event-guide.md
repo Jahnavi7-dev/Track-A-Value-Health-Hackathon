@@ -1,5 +1,7 @@
 # Event guide: ValueHealth AI/ML Intern Hiring Hackathon
 
+> **Planning document.** This is one of the team's planning documents, written before and during the build; the repository itself is described in the [README](../../README.md).
+
 Source: *AI/ML Intern – Hackathon* overview document (all tracks). Where it differs from the Track A brief, see [§2](#2-two-versions-of-the-rules-confirm-at-kickoff).
 
 ---

@@ -8,25 +8,59 @@ returns **APPROVE**, **REJECT** or **NEEDS_INFO** with the single rule relied on
 one-line reason. Every decision is stored with an audit record. **The LLM extracts; the
 code decides.**
 
+## System overview
+The same diagram as in the [README](../README.md#architecture): the API path, and the offline path that
+builds the data and the evaluation.
+
+```mermaid
+flowchart LR
+    subgraph online["Online: the API"]
+        API["FastAPI: /claims, /decide, /health, /version, /docs, /ui"]
+        BILL["Bill (.txt or .pdf)"]
+        EXT["Extraction: LLM with regex fallback, cache, rate limiter"]
+        PG[("PostgreSQL: claims, bills")]
+        HIST[("claims_history: 50K rows")]
+        SQL["SQL cross-claim checks: meal-cap aggregate, duplicate partial unique index"]
+        ENG["Rule engine: R1 to R16, fixed precedence"]
+        AUD["Decision + audit_log, one transaction"]
+        API --> BILL --> EXT --> PG --> ENG
+        HIST --> SQL
+        PG --> SQL --> ENG
+        ENG --> AUD --> PG
+        AUD --> API
+    end
+    subgraph offline["Offline: data and evaluation"]
+        GEN["scripts/generate_claims"]
+        SPLIT["split: dev and sealed test"]
+        LOAD["extract_all + load"]
+        EVAL["evaluate: dev, then test once"]
+        PRED["predictions/test_predictions.csv"]
+        GEN --> SPLIT --> EVAL --> PRED
+        SPLIT --> LOAD
+    end
+    LOAD -- "claims" --> PG
+    LOAD -- "COPY 50K" --> HIST
+```
+
 ## Components
-| Component | Location | Responsibility | Status |
-|---|---|---|---|
-| API app | `src/api/main.py` | `create_app()`: middleware, error handlers, routers | in repo |
-| Routes | `src/api/routes/system.py`, `claims.py` | HTTP only: parse the request, call one service, return its result | in repo |
-| Services | `src/api/services.py` | What the API does, without HTTP: create a claim, decide and store, health rules | in repo |
-| Dependencies | `src/api/deps.py` | The injected collaborators: storage, extractor, decision engine, database ping | in repo |
-| Submission contract | `src/api/submission.py` | Validation against `contracts/claim_submission.schema.json`; bill text from PDFs | in repo |
-| Errors | `src/api/errors.py` | One JSON error shape for every status; 500s never show a traceback | in repo |
-| Showcase UI | `src/api/ui/`, mounted by `main.mount_ui` | One static page at `/ui/` that calls the public endpoints | in repo |
-| Request context | `src/api/middleware.py`, `logging_setup.py` | `X-Request-ID` on every response; JSON logs carrying the request ID | in repo |
-| Storage adapter | `src/api/storage.py` | The one place that decides where claims live (PostgreSQL, or memory without a database); `/health` reports it | in repo |
-| Extraction | `src/extract/` | LLM extraction (Gemini, Groq or Ollama) validated against `claim.schema.json`, with cache and regex fallback; `pdf_to_text` | in repo |
-| Rule engine | `src/rules/`, `src/engine/` | One function per rule, precedence order, `decide()` (read-only) | in repo |
-| Evaluation | `src/eval/` | Accuracy and rule-citation accuracy against labels and baselines; never writes | in repo |
-| Configuration | `src/config.py` | The only module that reads environment variables; validates every value | in repo |
-| Database access | `src/db/queries.py` | Parameterised queries, duplicate index, meal-cap SQL (`contracts/interfaces.md` §3) | Member 1, not in repo yet |
-| Batch scripts | `scripts/` | Load data, extract, decide and predict in batch | Members 1 and 2, not in repo yet |
-| Setup and delivery | `Makefile`, `Dockerfile`, `.github/workflows/ci.yml` | One-command setup, container image, CI | in repo |
+| Component | Location | Responsibility |
+|---|---|---|
+| API app | `src/api/main.py` | `create_app()`: middleware, error handlers, routers |
+| Routes | `src/api/routes/system.py`, `claims.py` | HTTP only: parse the request, call one service, return its result |
+| Services | `src/api/services.py` | What the API does, without HTTP: create a claim, decide and store, health rules |
+| Dependencies | `src/api/deps.py` | The injected collaborators: storage, extractor, decision engine, database ping |
+| Submission contract | `src/api/submission.py` | Validation against `contracts/claim_submission.schema.json`; bill text from PDFs |
+| Errors | `src/api/errors.py` | One JSON error shape for every status; 500s never show a traceback |
+| Showcase UI | `src/api/ui/`, mounted by `main.mount_ui` | One static page at `/ui/` that calls the public endpoints |
+| Request context | `src/api/middleware.py`, `logging_setup.py` | `X-Request-ID` on every response; JSON logs carrying the request ID |
+| Storage adapter | `src/api/storage.py` | The one place that decides where claims live (PostgreSQL, or memory without a database); `/health` reports it |
+| Extraction | `src/extract/` | LLM extraction (Gemini, Groq or Ollama) validated against `claim.schema.json`, with cache and regex fallback; `pdf_to_text` |
+| Rule engine | `src/rules/`, `src/engine/` | One function per rule, precedence order, `decide()` (read-only) |
+| Evaluation | `src/eval/` | Accuracy and rule-citation accuracy against labels and baselines; never writes |
+| Configuration | `src/config.py` | The only module that reads environment variables; validates every value |
+| Database access | `src/db/queries.py` | Parameterised queries, duplicate lookup, meal-cap SQL (`contracts/interfaces.md` §3) |
+| Batch scripts | `scripts/` | Generate, split and relabel the data; extract and load it; decide every stored claim; capture query plans. Predictions come from `src/eval/` (`make predict`) |
+| Setup and delivery | `Makefile`, `Dockerfile`, `.github/workflows/ci.yml` | One-command setup, container image, CI |
 
 ## Data flow (API)
 ```mermaid
