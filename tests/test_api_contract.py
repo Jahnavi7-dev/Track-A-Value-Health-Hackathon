@@ -197,6 +197,14 @@ def test_invalid_json_body_is_422(client):
     assert r.status_code == 422 and problems(ERROR, r.json()) == []
 
 
+def test_manager_note_round_trips_through_the_api(client, submission_example):
+    body = {**submission_example, "manager_note": "Saturday client workshop"}
+    claim_id = client.post("/claims", json=body).json()["claim_id"]
+    stored = client.get(f"/claims/{claim_id}").json()["claim"]
+    assert stored["manager_note"] == "Saturday client workshop"
+    assert problems(CLAIM, stored) == []
+
+
 def test_missing_form_fields_are_stored_and_need_info(client):
     """Missing claim-form fields are not a 422: the claim is stored and R1 returns NEEDS_INFO (interfaces.md)."""
     body = {"submitted_on": "2026-11-10", "bills": [_bill(raw_text="Cafe\nBill No: 1\nDate: 2026-11-09\nTotal: 100")]}

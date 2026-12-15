@@ -56,6 +56,13 @@ def test_create_claim_assigns_ids_and_stores_form_and_bills():
     assert [(b["source_file"], b["raw_text"]) for b in stored["bills"]] == [("a.txt", "one"), ("b.txt", "two")]
 
 
+def test_manager_note_is_stored_with_the_claim():
+    """v1.1: R14 needs the claim form's manager_note, so the API must keep it."""
+    db = FakeDb()
+    services.create_claim({**BODY, "manager_note": "Client workshop on Saturday"}, db, no_extract)
+    assert db.claims["CLM-0001"]["manager_note"] == "Client workshop on Saturday"
+
+
 def test_create_claim_runs_the_extractor_before_storing():
     db = FakeDb()
 

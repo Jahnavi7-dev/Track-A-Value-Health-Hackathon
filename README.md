@@ -94,6 +94,11 @@ If `python3` is older than 3.10: `make setup PYTHON=python3.10`. `make help` lis
 their files are in the repo; until then setup says which step was skipped, and the API keeps
 claims in memory. Details and troubleshooting: [runbook](docs/runbook.md).
 
+**UI:** open <http://localhost:8000/> to submit claims and see decisions, or
+<http://localhost:8000/ui/?demo> to run all six contract samples on load (6/6 against `expected_decisions.csv`).
+
+![The UI after running the six contract samples: 6/6 decisions match](docs/img/ui-demo.png)
+
 ```bash
 curl -s localhost:8000/health        # {"status":"ok","db":...,"storage":...}
 curl -s localhost:8000/version       # {"commit_sha":"<short sha>","model_version":"rules-v1+regex"}
@@ -183,7 +188,8 @@ src/
   rules/              one module per policy rule
   engine/             decision engine
   eval/               evaluation
-  api/                FastAPI application, request-ID middleware, JSON logging, storage adapter
+  api/                FastAPI application, request-ID middleware, JSON logging, storage adapter;
+                      ui/ the showcase page served at /ui/
   config.py           the only module that reads environment variables
 tests/                automated tests (rules, extraction, engine, API smoke, contract, fuzz, docs drift)
 predictions/          test-set predictions (T: our format; O: the organisers' template)

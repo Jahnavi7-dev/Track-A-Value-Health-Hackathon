@@ -37,6 +37,11 @@ curl localhost:8000/version     # {"commit_sha": "<git short SHA>", "model_versi
 ```
 `make run` sets `GIT_SHA` from `git rev-parse --short HEAD`, which `/version` reports.
 
+**UI:** open <http://localhost:8000/>. To present the system, open <http://localhost:8000/ui/?demo>:
+it runs the six contract samples on load and shows 6/6 against `expected_decisions.csv`. Use a
+freshly started API for that: the samples' bills are then new, while a second run correctly marks
+them as duplicates (R5).
+
 ## Test
 ```bash
 make test                                   # every automated test (pytest -q), no database or LLM key needed

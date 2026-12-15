@@ -28,6 +28,23 @@ Every error body is JSON `{"error": "<code>", "detail": ...}`.
 
 A duplicate bill is never an HTTP error: it is stored with `is_duplicate = true` and the decision is REJECT under R5.
 
+## Showcase UI
+`make run`, then open <http://localhost:8000/> (it redirects to `/ui/`). A single page served by
+the API itself (`src/api/ui/`: HTML, CSS and JavaScript, no build step, no external requests) that
+uses only the endpoints above:
+
+- a status bar from `/health` and `/version`;
+- a claim form with bills pasted as text or uploaded as `.txt` / `.pdf`, and the six contract samples
+  one click away; **Submit and decide** calls `POST /claims`, `POST /claims/{claim_id}/decide` and
+  `GET /claims/{claim_id}`;
+- the decision: verdict, cited rule and its name, reason, every rule that fired, the fields read
+  from each bill (with duplicate flags), and the request ID;
+- **Run 6 samples** (or open `/ui/?demo`): submits every contract sample in submission order, decides
+  each one and compares with `expected_decisions.csv`.
+
+`/ui/` and `/ui/samples/` (the contract samples, read-only) are static files, not part of the API
+contract, so they are not in OpenAPI. Server data is always inserted as text, never as HTML.
+
 ## Request IDs and logs
 Every response carries an `X-Request-ID` header (`src/api/middleware.py`). Send your own
 `X-Request-ID` (1–64 characters from `A-Z a-z 0-9 . _ -`) and it is echoed back; anything
