@@ -7,9 +7,11 @@
     {"ts": "2026-12-15T10:02:11.123+00:00", "level": "INFO", "logger": "src.api.main",
      "event": "decision", "request_id": "3f2a...", "claim_id": "CLM-0001", ...}
 
-The request ID is held in a contextvar. The API middleware sets it for each request, so
-every line logged while that request runs carries it, including lines from the engine and
-the extractor, which know nothing about HTTP. Outside a request it is "-".
+The request ID is held in a contextvar. The API middleware sets it for each request, and a
+log-record factory copies it onto every record *when the record is created*, so every line
+logged while that request runs carries it (including lines from the engine and the
+extractor, which know nothing about HTTP), even if a handler formats the record later.
+Outside a request it is "-".
 
 Standard library only, so every script can use it without extra packages.
 """
@@ -28,10 +30,28 @@ from src.config import get_settings
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 
 # Attributes every LogRecord has; anything else on a record came from `extra=` and is logged.
-_RECORD_ATTRS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), None))) | {"message", "asctime"}
+_RECORD_ATTRS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), None))) | {"message", "asctime", "request_id"}
 _HANDLER_NAME = "claims-json"
 # Third-party loggers that are chatty at INFO (one line per HTTP call); kept at WARNING.
 _NOISY_LOGGERS = ("httpx", "google_genai.models", "google.auth")
+
+
+def _install_record_factory() -> None:
+    """Stamp request_id on every LogRecord at creation time (once per process)."""
+    base = logging.getLogRecordFactory()
+    if getattr(base, "_stamps_request_id", False):
+        return
+
+    def factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = base(*args, **kwargs)
+        record.request_id = request_id_var.get()
+        return record
+
+    factory._stamps_request_id = True  # type: ignore[attr-defined]
+    logging.setLogRecordFactory(factory)
+
+
+_install_record_factory()
 
 
 class JsonFormatter(logging.Formatter):
@@ -43,7 +63,7 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "event": record.getMessage(),
-            "request_id": request_id_var.get(),
+            "request_id": getattr(record, "request_id", None) or request_id_var.get(),
         }
         for key, value in vars(record).items():
             if key not in _RECORD_ATTRS and not key.startswith("_"):
@@ -73,11 +93,14 @@ def setup_logging(level: str | None = None) -> None:
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
-def log_event(logger: logging.Logger, event: str, level: int = logging.INFO, **fields: Any) -> None:
+def log_event(
+    logger: logging.Logger, event: str, level: int = logging.INFO, exc_info: Any = None, **fields: Any
+) -> None:
     """Log `event` with `fields` as top-level JSON keys.
 
+    `exc_info` (an exception, or True inside an except block) adds the traceback.
     Field names that clash with LogRecord attributes (e.g. "message", "name") would make
     logging raise, so they get a "field_" prefix instead.
     """
     safe = {(f"field_{k}" if k in _RECORD_ATTRS else k): v for k, v in fields.items()}
-    logger.log(level, event, extra=safe)
+    logger.log(level, event, exc_info=exc_info, extra=safe)

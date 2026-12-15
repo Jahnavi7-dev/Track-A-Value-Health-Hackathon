@@ -90,10 +90,13 @@ def test_submit_decide_get_roundtrip(client, caplog):
     decision = d.json()
     assert [e.message for e in DECISION_VALIDATOR.iter_errors(decision)] == []
     assert (decision["decision"], decision["rule_id"]) == ("APPROVE", "R0")
-    assert any(
-        rec.getMessage() == f"decision claim_id={created['claim_id']} decision=APPROVE rule_id=R0 "
-        f"model_version={decision['model_version']}"
-        for rec in caplog.records
+    logged = [r for r in caplog.records if r.getMessage() == "decision"]  # structured: fields are attributes
+    assert len(logged) == 1
+    assert (logged[0].claim_id, logged[0].decision, logged[0].rule_id, logged[0].model_version) == (
+        created["claim_id"],
+        "APPROVE",
+        "R0",
+        decision["model_version"],
     )
 
     g = client.get(f"/claims/{created['claim_id']}").json()
@@ -180,9 +183,13 @@ def test_unknown_route_is_json_404(client):
 def test_unexpected_error_is_500_json_without_traceback(client, monkeypatch):
     claim_id = submit(client, SUBMISSION).json()["claim_id"]
     monkeypatch.setattr(main.engine, "decide", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom secret")))
-    r = client.post(f"/claims/{claim_id}/decide")
+    r = client.post(f"/claims/{claim_id}/decide", headers={"X-Request-ID": "trace-500"})
     assert r.status_code == 500
-    assert r.json() == {"error": "internal_error", "detail": "Unexpected error. The details are in the server log."}
+    assert r.json() == {
+        "error": "internal_error",
+        "detail": "Unexpected error (request ID trace-500). The details are in the server log.",
+    }
+    assert r.headers["X-Request-ID"] == "trace-500"  # the client can quote it in a bug report
     assert "Traceback" not in r.text and "boom" not in r.text
 
 

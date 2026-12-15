@@ -30,7 +30,9 @@ from jsonschema import Draft202012Validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api import storage
-from src.api.logging_setup import setup_logging
+from src.api.logging_setup import log_event, request_id_var, setup_logging
+from src.api.middleware import HEADER as REQUEST_ID_HEADER
+from src.api.middleware import RequestContextMiddleware
 from src.api.schemas import ClaimCreated, ClaimView, DecisionOut, ErrorOut, HealthOut, VersionOut
 from src.config import get_settings
 from src.engine import decide as engine
@@ -78,6 +80,7 @@ app = FastAPI(
         "Storage is in memory until the Postgres layer is merged (see `/health`)."
     ),
 )
+app.add_middleware(RequestContextMiddleware)  # X-Request-ID on every response, one access-log line per request
 
 
 class ApiError(Exception):
@@ -94,9 +97,7 @@ def _error(status: int, error: str, detail: Any) -> JSONResponse:
 
 @app.exception_handler(ApiError)
 async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
-    logger.info(
-        "request_error method=%s path=%s status=%d error=%s", request.method, request.url.path, exc.status, exc.error
-    )
+    log_event(logger, "request_error", status=exc.status, error=exc.error)
     return _error(exc.status, exc.error, exc.detail)
 
 
@@ -106,7 +107,7 @@ async def _validation_error(request: Request, exc: RequestValidationError) -> JS
         {"loc": "/".join(str(p) for p in e.get("loc", ()) if p != "body") or "body", "message": e.get("msg", "")}
         for e in exc.errors()
     ]
-    logger.info("request_error method=%s path=%s status=422 error=validation_error", request.method, request.url.path)
+    log_event(logger, "request_error", status=422, error="validation_error")
     return _error(422, "validation_error", detail)
 
 
@@ -118,8 +119,20 @@ async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResp
 
 @app.exception_handler(Exception)
 async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("unhandled_error method=%s path=%s", request.method, request.url.path)  # traceback: log only
-    return _error(500, "internal_error", "Unexpected error. The details are in the server log.")
+    # Starlette runs this handler outside the middleware, so the request ID comes from request.state.
+    request_id = getattr(request.state, "request_id", "-")
+    token = request_id_var.set(request_id)
+    try:  # traceback: log only, never to the client
+        log_event(
+            logger, "unhandled_error", level=logging.ERROR, exc_info=exc, method=request.method, path=request.url.path
+        )
+    finally:
+        request_id_var.reset(token)
+    response = _error(
+        500, "internal_error", f"Unexpected error (request ID {request_id}). The details are in the server log."
+    )
+    response.headers[REQUEST_ID_HEADER] = request_id
+    return response
 
 
 # --------------------------------------------------------------------------- helpers
@@ -145,7 +158,8 @@ def _ping_database(url: str) -> bool:
             conn.execute("SELECT 1")
         return True
     except Exception as exc:
-        logger.warning("db_ping_failed error=%s", type(exc).__name__)  # never log the URL: it holds a password
+        # never log the URL or the message: they can hold the password
+        log_event(logger, "db_ping_failed", level=logging.WARNING, error=type(exc).__name__)
         return False
 
 
@@ -198,7 +212,7 @@ def _create_claim(body: dict, db: BoundDB) -> dict:
     ]
     stored = db.insert_claim(extract_claim(claim))  # LLM or regex; never raises
     dups = [b["bill_id"] for b in stored["bills"] if b.get("is_duplicate")]
-    logger.info("claim_stored claim_id=%s bills=%d duplicates=%s", claim_id, len(bill_ids), ",".join(dups) or "-")
+    log_event(logger, "claim_stored", claim_id=claim_id, bills=len(bill_ids), duplicates=dups)
     return {"claim_id": claim_id, "bill_ids": bill_ids}
 
 
@@ -297,12 +311,14 @@ def decide_claim(claim_id: str = PathParam(..., examples=["CLM-0001"]), db: Boun
     decision = engine.decide(claim, db)  # read-only
     input_hash = hashlib.sha256(json.dumps(claim, sort_keys=True, default=str).encode("utf-8")).hexdigest()
     db.save_decision(decision, decision["all_rule_hits"], input_hash, "api")
-    logger.info(
-        "decision claim_id=%s decision=%s rule_id=%s model_version=%s",
-        decision["claim_id"],
-        decision["decision"],
-        decision["rule_id"],
-        decision["model_version"],
+    log_event(
+        logger,
+        "decision",
+        claim_id=decision["claim_id"],
+        decision=decision["decision"],
+        rule_id=decision["rule_id"],
+        model_version=decision["model_version"],
+        all_rule_hits=decision["all_rule_hits"],
     )
     return decision
 
