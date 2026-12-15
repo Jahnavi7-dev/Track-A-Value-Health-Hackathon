@@ -31,7 +31,7 @@ define run_if_present
 endef
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor setup venv env db db-wait schema data run test lint lint-all fmt fuzz eval decide predict \
+.PHONY: help doctor setup venv env db db-wait db-reset schema data run test lint lint-all fmt fuzz eval decide predict \
         docker-build docker-run clean
 
 help:  ## list the targets
@@ -78,6 +78,11 @@ db:  ## start PostgreSQL (docker compose) and wait until it is healthy
 	@if [ ! -f docker-compose.yml ]; then echo "  skipped: docker-compose.yml is not in the repo yet (Member 1); API storage stays in memory"; \
 	elif [ -z "$(COMPOSE)" ]; then echo "neither 'docker compose' nor 'docker-compose' found: install Docker"; exit 1; \
 	else $(COMPOSE) up -d $(DB_SERVICE) && $(MAKE) --no-print-directory db-wait; fi
+
+db-reset:  ## drop the database (all claims, decisions, history) and load it again from the repo
+	@read -r -p "Drop the database volume and reload it from the repo? [y/N] " ok && [ "$$ok" = y ] || { echo "cancelled"; exit 1; }
+	$(COMPOSE) down -v
+	@$(MAKE) --no-print-directory db schema data
 
 db-wait:
 	@for i in $$(seq 60); do \
