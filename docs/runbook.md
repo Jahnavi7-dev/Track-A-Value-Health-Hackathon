@@ -106,9 +106,15 @@ has a Docker health check on `/health`.
 | `docker` | builds the image, runs it, checks `/health` and that it does not run as root |
 
 ## Deploy
+**Live:** <https://expense-claim-checker-cwg8.onrender.com/>, a Render web service created from the public
+repository URL (Docker, free plan, health check `/health`, `LLM_PROVIDER=none`). A service created that
+way **doesn't redeploy by itself:** after the last push to `main`, use **Manual Deploy → Deploy latest
+commit** in the Render dashboard, then check that `/version` shows `git rev-parse --short origin/main`.
+
 **Render**, from [`render.yaml`](../render.yaml) (a Blueprint): one web service, built from the
 `Dockerfile`, serves the API and the UI at the same URL. No CORS is needed, and the UI calls the
-API on the same host.
+API on the same host. A Blueprint needs the repository owner to connect it to Render; it then deploys every
+push automatically. Either way the service is the same.
 
 1. **Create the service:** in the Render dashboard, go to **New → Blueprint**, pick this repository and
    apply. The free plan is enough.
