@@ -22,11 +22,11 @@ jobs:
         with:
           python-version: "3.10"
       - run: pip install ruff==0.17.7
-      - name: Lint the API (blocking)
+      - name: Lint the API (blocking; same as make lint)
         run: |
           ruff check src/api src/config.py tests/test_api_*.py
           ruff format --check src/api src/config.py tests/test_api_*.py
-      - name: Lint the whole repo (report only)
+      - name: Lint the whole repo (report only; same as make lint-all)
         continue-on-error: true
         run: ruff check . --output-format github
 

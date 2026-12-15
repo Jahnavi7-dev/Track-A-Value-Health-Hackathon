@@ -22,7 +22,8 @@ In order:
    `scripts/import_provided.py`. Then `scripts/extract_all.py` and `scripts/load.py`.
    Committed claims, bills and labels are loaded, never regenerated.
 
-Steps 3–5 run only when their files are in the repo. Until then they print
+Steps 3–5 run only when their files are in the repo. The database service is assumed to be
+called `db` in `docker-compose.yml`; if it has another name, use `make setup DB_SERVICE=<name>`. Until then they print
 `skipped: <file> is not in the repo yet (Member N)`, and the API uses in-memory storage.
 `DATA_VERSION` is read from `.env`, or from `.env.example` on a fresh clone; an exported
 variable overrides both.
@@ -39,7 +40,8 @@ curl localhost:8000/version     # {"commit_sha": "<git short SHA>", "model_versi
 ## Test
 ```bash
 make test                                   # every automated test (pytest -q), no database or LLM key needed
-make lint                                   # ruff on the whole repo
+make lint                                   # ruff lint + format check on the API code (blocking in CI)
+make lint-all                               # ruff lint on the whole repo (reported in CI, not blocking)
 .venv/bin/pytest tests/test_api_contract.py # API responses checked against contracts/*.schema.json;
                                             # the six contract samples replayed end to end over HTTP
 make fuzz                                   # deeper fuzz run: 500 cases per endpoint (default in make test: 60)
@@ -51,9 +53,11 @@ includes a `curl` command for it.
 
 ## Decide all claims
 ```bash
-make decide     # scripts/decide_all.py: decides every claim in (submitted_on, claim_id) order,
-                # stores each decision with actor='batch'
+make decide     # runs scripts/decide_all.py (Member 2)
 ```
+`scripts/decide_all.py` is not in the repo yet; until it is, the target says so. As specified
+in `contracts/interfaces.md` §3, it decides every claim in `(submitted_on, claim_id)` order and
+stores each decision with `actor='batch'`.
 
 ## Evaluate
 ```bash
@@ -64,8 +68,11 @@ After changing the extraction prompt or `LLM_PROVIDER`, re-run extraction and lo
 
 ## Predict
 ```bash
-make predict    # scripts/predict.py: T → predictions/test_predictions.csv; O → the organisers' template
+make predict    # runs scripts/predict.py (Member 2)
 ```
+`scripts/predict.py` is not in the repo yet; until it is, the target says so. As specified in
+`contracts/interfaces.md` §7, it writes `predictions/test_predictions.csv` under T and the
+organisers' template file under O.
 
 ## Docker
 ```bash

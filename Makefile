@@ -17,7 +17,7 @@ DB_SERVICE ?= db
 IMAGE      ?= expense-claim-checker
 GIT_SHA    := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 # DATA_VERSION from .env (or .env.example on a fresh clone); an exported DATA_VERSION wins.
-DATA_VERSION ?= $(shell sed -n 's/^DATA_VERSION=//p' .env 2>/dev/null || sed -n 's/^DATA_VERSION=//p' .env.example)
+DATA_VERSION ?= $(or $(shell sed -n 's/^DATA_VERSION=//p' .env 2>/dev/null),$(shell sed -n 's/^DATA_VERSION=//p' .env.example),T)
 COMPOSE    := docker compose
 
 # Run `python script` if the file exists, else say who it is waiting for.
@@ -26,7 +26,7 @@ define run_if_present
 endef
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor setup venv env db db-wait schema data run test lint fmt fuzz eval decide predict \
+.PHONY: help doctor setup venv env db db-wait schema data run test lint lint-all fmt fuzz eval decide predict \
         docker-build docker-run clean
 
 help:  ## list the targets
@@ -98,13 +98,18 @@ run:  ## start the API (default http://127.0.0.1:8000, docs at /docs; HOST=, POR
 test:  ## run every automated test (no database or LLM key needed)
 	$(PY) -m pytest -q
 
-lint:  ## ruff: lint and format check
+API_CODE := src/api src/config.py tests/test_api_*.py
+
+lint:  ## ruff on the API code: lint + format check (blocking in CI)
+	$(BIN)/ruff check $(API_CODE)
+	$(BIN)/ruff format --check $(API_CODE)
+
+lint-all:  ## ruff lint on the whole repo (reported in CI, not blocking)
 	$(BIN)/ruff check .
-	$(BIN)/ruff format --check src/api src/config.py tests/test_api_*.py
 
 fmt:  ## ruff: fix lint where safe and format the API code
-	$(BIN)/ruff check --fix src/api src/config.py tests/test_api_*.py
-	$(BIN)/ruff format src/api src/config.py tests/test_api_*.py
+	$(BIN)/ruff check --fix $(API_CODE)
+	$(BIN)/ruff format $(API_CODE)
 
 fuzz:  ## deeper API fuzzing (Schemathesis, 500 cases per endpoint)
 	FUZZ_EXAMPLES=500 $(PY) -m pytest -q tests/test_api_fuzz.py
