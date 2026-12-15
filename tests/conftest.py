@@ -33,6 +33,15 @@ def _no_real_llm(monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "")
 
 
+@pytest.fixture(autouse=True)
+def _memory_storage(request, monkeypatch):
+    """API tests use in-memory storage, whatever DATABASE_URL points at; integration tests choose their own."""
+    if request.node.get_closest_marker("integration") is None:
+        from src.api import storage
+
+        monkeypatch.setattr(storage, "BACKEND", storage.MEMORY)
+
+
 @pytest.fixture
 def mock_claims() -> list[dict]:
     """All mock claims in (submitted_on, claim_id) order, the processing order in interfaces.md §2."""

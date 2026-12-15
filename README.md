@@ -88,14 +88,15 @@ make setup                    # .venv + pinned packages, .env from .env.example 
                               # Postgres + schema, then the data for DATA_VERSION (see below), extract, load
 make run                      # API on http://localhost:8000  (OpenAPI docs at /docs)
 make test                     # all automated tests, incl. API contract tests and fuzzing
-make decide                   # decide every claim and store decisions (actor='batch')
+make decide                   # decide every stored claim; decision + audit row per claim (actor='batch')
 make eval                     # accuracy on the dev set (read-only)
 make predict                  # test-set predictions file (read-only)
 ```
 If `python3` is older than 3.10: `make setup PYTHON=python3.10`. `make help` lists every target
-(`lint`, `fuzz`, `docker-build`, `docker-run`, `clean`, …). Database and data steps run once
-their files are in the repo; until then setup says which step was skipped, and the API keeps
-claims in memory. Details and troubleshooting: [runbook](docs/runbook.md).
+(`lint`, `fuzz`, `docker-build`, `docker-run`, `clean`, …). After `make setup` the API stores
+claims, decisions and audit rows in PostgreSQL (`/health` shows `"storage":"postgres"`). Without
+Docker the API still runs, keeping claims in memory, and logs why. Details and troubleshooting:
+[runbook](docs/runbook.md).
 
 **UI:** open <http://localhost:8000/> to submit claims and see decisions, or
 <http://localhost:8000/ui/?demo> to run all six contract samples on load (6/6 against `expected_decisions.csv`).

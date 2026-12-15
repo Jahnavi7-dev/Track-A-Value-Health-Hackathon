@@ -22,9 +22,14 @@ In order:
    `scripts/import_provided.py`. Then `scripts/extract_all.py` and `scripts/load.py`.
    Committed claims, bills and labels are loaded, never regenerated.
 
-Steps 3–5 run only when their files are in the repo. The database service is assumed to be
-called `db` in `docker-compose.yml`; if it has another name, use `make setup DB_SERVICE=<name>`. Until then they print
-`skipped: <file> is not in the repo yet (Member N)`, and the API uses in-memory storage.
+The database service name and its host port are read from `docker-compose.yml` and `.env`
+(`POSTGRES_PORT`, default 5433). If port 5433 is taken, set `POSTGRES_PORT` and the port in
+`DATABASE_URL` in `.env` to a free one.
+
+**Storage.** At its first request the API checks `DATABASE_URL`. If the database answers and
+the schema is loaded, claims, decisions and audit rows go to PostgreSQL (`"storage":"postgres"`).
+Otherwise it keeps them in memory, lost on restart, and logs a `storage_selected` warning with
+the reason. The choice is made once per process, so restart the API after `make setup`.
 `DATA_VERSION` is read from `.env`, or from `.env.example` on a fresh clone; an exported
 variable overrides both.
 
@@ -32,8 +37,8 @@ variable overrides both.
 ```bash
 make run                        # http://127.0.0.1:8000, OpenAPI docs at /docs
 make run PORT=8001 HOST=0.0.0.0
-curl -i localhost:8000/health   # 200 {"status":"ok","db":...,"storage":"memory"}
-curl localhost:8000/version     # {"commit_sha": "<git short SHA>", "model_version": "rules-v1+regex"}
+curl -i localhost:8000/health   # 200 {"status":"ok","db":"ok","storage":"postgres"}
+curl localhost:8000/version     # {"commit_sha": "<git short SHA>", "model_version": "rules-v2+regex"}
 ```
 `make run` sets `GIT_SHA` from `git rev-parse --short HEAD`, which `/version` reports.
 
@@ -58,11 +63,13 @@ includes a `curl` command for it.
 
 ## Decide all claims
 ```bash
-make decide     # runs scripts/decide_all.py (Member 2)
+make decide     # scripts/decide_all.py
 ```
-`scripts/decide_all.py` is not in the repo yet; until it is, the target says so. As specified
-in `contracts/interfaces.md` §3, it decides every claim in `(submitted_on, claim_id)` order and
-stores each decision with `actor='batch'`.
+It decides every stored claim in `(submitted_on, claim_id)` order (`get_claim` → `decide` →
+`save_decision`), storing each decision and its audit row in one transaction with
+`actor='batch'`. Then it prints the counts and how many match `data/labels/all_labels.csv`
+(114/114 on the committed data). Each run adds a new decision per claim; `GET /claims/{id}`
+shows the latest.
 
 ## Evaluate
 ```bash
@@ -109,7 +116,7 @@ as the health check. `/version` must show the last commit before the freeze.
 ```bash
 docker compose down -v && make setup   # drops the database volume, then schema + data again
 ```
-Until `docker-compose.yml` is in the repo, storage is in memory: restarting the API resets it.
+Without a database the API keeps claims in memory, so restarting it resets them.
 
 ## Configuration and secrets
 - `src/config.py` is the only module that reads environment variables. Each value is
@@ -139,9 +146,9 @@ Events are listed in [the API reference](api.md#request-ids-and-logs).
 | `make setup` fails: "Python 3.10+ needed" | `python3` is older than 3.10 | `make setup PYTHON=python3.10` (or 3.11, 3.12) |
 | `make setup` fails installing packages | Python too new or too old for a pin | Use Python 3.10–3.12; `make clean && make setup` |
 | `make run`: address already in use | Something else is on port 8000 | `make run PORT=8001` (`make doctor` shows the ports) |
-| Database container won't start | Another PostgreSQL is on port 5432 | Stop it, or change the published port in `docker-compose.yml` |
+| Database container won't start: "port is already allocated" | Another PostgreSQL is on port 5433 | Set `POSTGRES_PORT` and the port in `DATABASE_URL` in `.env` to a free port (e.g. 5435), then `make setup` |
 | `/health` 503 | Claims are stored in PostgreSQL and it is down | `docker compose ps`, `docker compose logs db`, then `make db` |
-| `/health` shows `"db":"down"` with 200 | Storage is in memory; the database isn't used | Nothing to do until the Postgres layer is merged |
+| `/health` shows `"storage":"memory"` | The database wasn't usable when the API started (see the `storage_selected` warning in the log) | `make db schema data`, then restart the API |
 | Extraction falls back to regex | LLM unavailable, rate-limited, or `LLM_PROVIDER=none` | Look for the fallback WARNING in the log; check the key and `LLM_RPM`; the API still answers |
 | A 500 response | Unexpected error | Take the request ID from `detail` and `grep` the log for it; the traceback is there |
 | Bill stored with `is_duplicate = true` | Same vendor, bill number, date and amount as an earlier bill or history row | Expected: R5 rejects the claim; `duplicate_of` names the original |

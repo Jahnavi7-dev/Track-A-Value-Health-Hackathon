@@ -23,9 +23,12 @@ Collected from all members. Evaluation details: [evaluation.md](evaluation.md#wh
 - **Policy interpretation:** boundaries are fixed in `policy/POLICY.md` (cab 21:00 is not a night ride, 21:01–05:59 is; exactly ₹800 is within the cap; exactly 30 days is on time; ±1 day around the trip is inclusive). Time granularity is minutes.
 
 ## API and production
-- **In-memory storage until the database layer is merged:** claims and decisions submitted
-  through the API live in process memory (`src/api/storage.py`) and are lost when the API
-  restarts. The swap to PostgreSQL is one line in `storage.get_db()`.
+- **Storage is chosen once, at the first request:** if the database isn't ready then (for
+  example the API was started before `make setup`), the API keeps claims in memory until it is
+  restarted. The `storage_selected` warning in the log and `/health` (`"storage":"memory"`)
+  show it.
+- **One connection per request, no pool:** fine for a demo. Under load a connection pool
+  (psycopg_pool) would avoid connecting on every request.
 - **Extraction runs inside the request:** with an LLM provider, `POST /claims` waits for
   extraction, rate-limited to `LLM_RPM` calls per minute (Gemini free tier: 5). A claim
   with several bills can take tens of seconds. A job queue would be the production fix;
@@ -35,7 +38,7 @@ Collected from all members. Evaluation details: [evaluation.md](evaluation.md#wh
 - **No request size limit in the app:** a very large `pdf_base64` is read into memory.
   In production a reverse proxy should cap the body size.
 - **`/health` with in-memory storage** returns 200 even when a configured database is down
-  (reported as `"db":"down"`). This is deliberate while the database isn't used.
+  (reported as `"db":"down"`), because the API doesn't use it.
 - **The Docker image includes the test tools:** `requirements.txt` is the single pinned
   list, so the image (294 MB) also contains pytest, ruff and Schemathesis.
 - **CI blocks only on lint of the API code.** Lint findings elsewhere in the repo are

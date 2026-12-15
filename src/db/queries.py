@@ -2,31 +2,79 @@
 import datetime
 import decimal
 
+import psycopg
 from psycopg import errors
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+
+from src.config import get_settings
+
+
+def get_connection(autocommit=False):
+    """A new connection to DATABASE_URL, read through src/config.py (contracts/interfaces.md §3, §5).
+
+    The caller owns the transaction: commit after insert_claim / save_decision, or use autocommit=True
+    with `with conn.transaction():` around each write (the API does this).
+    """
+    return psycopg.connect(get_settings().require_database_url(), autocommit=autocommit, connect_timeout=5)
 
 
 # =====================================================
 # 1. GENERATE NEW BILL IDS
 # =====================================================
 
-def new_ids(conn, n_bills):
-    """Generate unique bill IDs."""
+# CLM-9001..9999 are reserved for the contract's mock claims (contracts/interfaces.md §3).
+_RESERVED_CLAIMS = (9001, 9999)
+_MAX_CLAIM, _MAX_BILL = 9999, 99999
+_NEW_IDS_LOCK = 7_310_001  # pg_advisory_xact_lock key: one new_ids at a time, until the caller commits
 
-    if n_bills <= 0:
-        return []
+
+def new_ids(conn, n_bills):
+    """(next free claim_id, n_bills new bill_ids), per contracts/interfaces.md §3.
+
+    Call it inside the transaction that inserts the claim: the advisory lock is held until that
+    transaction ends, so two requests can't get the same claim_id. The bill sequence is moved past
+    the highest stored bill first, so IDs loaded by scripts/load.py are never handed out again.
+    """
 
     with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(%s)", (_NEW_IDS_LOCK,))
+
         cur.execute(
             """
-            SELECT nextval('bill_id_seq')
-            FROM generate_series(1, %s)
+            SELECT COALESCE(MAX(substring(claim_id FROM 5)::int), 0)
+            FROM claims
+            WHERE claim_id ~ '^CLM-[0-9]{4}$'
+              AND substring(claim_id FROM 5)::int NOT BETWEEN %s AND %s
             """,
-            (n_bills,)
+            _RESERVED_CLAIMS,
         )
+        number = cur.fetchone()[0] + 1
+        if _RESERVED_CLAIMS[0] <= number <= _RESERVED_CLAIMS[1]:
+            number = _RESERVED_CLAIMS[1] + 1
+        if number > _MAX_CLAIM:
+            raise RuntimeError("no claim IDs left below CLM-9999 outside the reserved CLM-9001..9999")
 
-        return [f"BILL-{row[0]:05d}" for row in cur.fetchall()]
+        bill_ids = []
+        if n_bills > 0:
+            cur.execute(
+                """
+                SELECT setval('bill_id_seq', GREATEST(used, 1), used >= 1)
+                FROM (
+                    SELECT GREATEST(
+                        (SELECT COALESCE(MAX(substring(bill_id FROM 6)::int), 0)
+                         FROM bills WHERE bill_id ~ '^BILL-[0-9]{5}$'),
+                        (SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM bill_id_seq)
+                    ) AS used
+                ) AS t
+                """
+            )
+            cur.execute("SELECT nextval('bill_id_seq') FROM generate_series(1, %s)", (n_bills,))
+            bill_ids = [f"BILL-{row[0]:05d}" for row in cur.fetchall()]
+            if int(bill_ids[-1][5:]) > _MAX_BILL:
+                raise RuntimeError("no bill IDs left below BILL-99999")
+
+    return f"CLM-{number:04d}", bill_ids
 
 
 # =====================================================
@@ -371,7 +419,7 @@ def insert_claim(conn, claim):
                     "RELEASE SAVEPOINT bill_insert"
                 )
 
-    return claim["claim_id"]
+    return get_claim(conn, claim["claim_id"])  # the stored claim, is_duplicate / duplicate_of set (§3)
 
 
 # =====================================================
@@ -586,22 +634,34 @@ def get_claim(conn, claim_id):
 # =====================================================
 
 def latest_decision(conn, claim_id):
-    """Get the latest decision for a claim."""
+    """The newest decision for a claim in the decision.schema.json shape, or None.
 
-    with conn.cursor() as cur:
+    all_rule_hits comes from the decision's audit_log row.
+    """
+
+    with conn.cursor(row_factory=dict_row) as cur:
 
         cur.execute(
             """
-            SELECT *
-            FROM decisions
-            WHERE claim_id = %s
-            ORDER BY decided_at DESC, decision_id DESC
+            SELECT d.claim_id, d.decision, d.rule_id, d.reason, d.bill_id, d.model_version,
+                   d.decided_at, a.rule_hits AS all_rule_hits
+            FROM decisions d
+            LEFT JOIN audit_log a ON a.decision_id = d.decision_id
+            WHERE d.claim_id = %s
+            ORDER BY d.decided_at DESC, d.decision_id DESC
             LIMIT 1
             """,
             (claim_id,)
         )
 
-        return cur.fetchone()
+        row = cur.fetchone()
+
+    if row is None:
+        return None
+    row["decided_at"] = row["decided_at"].isoformat()
+    if row["all_rule_hits"] is None:
+        del row["all_rule_hits"]
+    return row
 
 
 # =====================================================
@@ -609,7 +669,7 @@ def latest_decision(conn, claim_id):
 # =====================================================
 
 def list_claim_ids(conn):
-    """Return all claim IDs."""
+    """All claim IDs in processing order, (submitted_on, claim_id) (contracts/interfaces.md §2)."""
 
     with conn.cursor() as cur:
 
@@ -617,7 +677,7 @@ def list_claim_ids(conn):
             """
             SELECT claim_id
             FROM claims
-            ORDER BY claim_id
+            ORDER BY submitted_on, claim_id
             """
         )
 
@@ -629,9 +689,9 @@ def list_claim_ids(conn):
 # =====================================================
 
 def claims_by_employee(conn, employee_id, start, end):
-    """Fetch employee claims within a submission date range."""
+    """The employee's claims submitted in [start, end], then claims_history rows dated in it (JSON-ready dicts)."""
 
-    with conn.cursor() as cur:
+    with conn.cursor(row_factory=dict_row) as cur:
 
         cur.execute(
             """
@@ -644,7 +704,22 @@ def claims_by_employee(conn, employee_id, start, end):
             (employee_id, start, end)
         )
 
-        return cur.fetchall()
+        rows = [{"source": "claim", **row} for row in cur.fetchall()]
+
+        cur.execute(
+            """
+            SELECT history_id, employee_id, claim_date, vendor, bill_number, amount, category
+            FROM claims_history
+            WHERE employee_id = %s
+              AND claim_date BETWEEN %s AND %s
+            ORDER BY claim_date, history_id
+            """,
+            (employee_id, start, end)
+        )
+
+        rows += [{"source": "history", **row} for row in cur.fetchall()]
+
+    return [{k: _json_value(v) for k, v in row.items()} for row in rows]
 
 
 # =====================================================

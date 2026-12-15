@@ -24,7 +24,7 @@ router = APIRouter(tags=["service"])
     responses={503: {"model": HealthOut, "description": "Claims are stored in the database and it is down"}},
 )
 def health(ping: services.DbPing = Depends(deps.get_db_ping)):
-    status, body = services.health(get_settings().database_url, storage.uses_database(), storage.BACKEND, ping)
+    status, body = services.health(get_settings().database_url, storage.uses_database(), storage.backend(), ping)
     return body if status == 200 else JSONResponse(status_code=status, content=body)
 
 

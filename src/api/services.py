@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from src.api import submission
+from src.api import storage, submission
 from src.api.errors import ApiError
 from src.api.logging_setup import log_event
 
@@ -36,17 +36,23 @@ DbPing = Callable[[str], bool]  # DATABASE_URL -> answers SELECT 1?
 def create_claim(body: dict[str, Any], db: Any, extract: Extractor) -> dict[str, Any]:
     """Store a validated submission: IDs, bill text, extraction, insert. Returns {claim_id, bill_ids}.
 
-    Every bill is read (422 on an unreadable PDF) before an ID is assigned or anything is stored.
+    Every bill is read (422 on an unreadable PDF) and extracted (possibly a slow LLM call) before an ID
+    is assigned; then IDs and the insert happen in one short transaction.
     """
     texts = [submission.bill_text(i, bill) for i, bill in enumerate(body["bills"])]
-    claim_id, bill_ids = db.new_ids(len(texts))
     claim: dict[str, Any] = {field: body.get(field) for field in submission.FORM_FIELDS}  # missing -> None (R1)
-    claim["claim_id"] = claim_id
+    claim["claim_id"] = None
     claim["bills"] = [
-        {"bill_id": bill_id, "source_file": bill["filename"], "raw_text": text, "extracted": {}}
-        for bill_id, bill, text in zip(bill_ids, body["bills"], texts, strict=True)
+        {"bill_id": None, "source_file": bill["filename"], "raw_text": text, "extracted": {}}
+        for bill, text in zip(body["bills"], texts, strict=True)
     ]
-    stored = db.insert_claim(extract(claim))  # LLM or regex fallback; never raises on a bad bill
+    claim = extract(claim)  # LLM or regex fallback; never raises on a bad bill
+    with storage.transaction(db):
+        claim_id, bill_ids = db.new_ids(len(texts))
+        claim["claim_id"] = claim_id
+        for bill, bill_id in zip(claim["bills"], bill_ids, strict=True):
+            bill["bill_id"] = bill_id
+        stored = db.insert_claim(claim)
     duplicates = [b["bill_id"] for b in stored["bills"] if b.get("is_duplicate")]
     log_event(logger, "claim_stored", claim_id=claim_id, bills=len(bill_ids), duplicates=duplicates)
     return {"claim_id": claim_id, "bill_ids": bill_ids}
@@ -71,7 +77,8 @@ def decide_and_store(claim_id: str, db: Any, decide: Decider) -> dict[str, Any]:
     """
     claim = get_claim_or_404(db, claim_id)
     decision = decide(claim, db)
-    db.save_decision(decision, decision["all_rule_hits"], input_hash(claim), "api")
+    with storage.transaction(db):  # decision + audit row commit together
+        db.save_decision(decision, decision["all_rule_hits"], input_hash(claim), "api")
     log_event(
         logger,
         "decision",
