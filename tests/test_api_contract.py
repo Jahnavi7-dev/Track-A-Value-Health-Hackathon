@@ -67,6 +67,7 @@ def client(monkeypatch):
     storage.reset()
     with TestClient(main.app, raise_server_exceptions=False) as c:
         yield c
+    main.app.dependency_overrides.clear()
     storage.reset()
 
 
