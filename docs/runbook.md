@@ -1,22 +1,140 @@
 # Runbook
 
-<!-- Owner: Member 3. Keep in sync with the Makefile. -->
+Everything goes through the `Makefile` (`make help` lists the targets). It needs Python
+3.10+, Git and, for the database, Docker. No LLM key is needed.
+
+## Check the machine
+```bash
+make doctor PYTHON=python3.10   # Python version, git, Docker, whether ports 8000 and 5432 are free
+```
 
 ## Setup
-<!-- make setup: .env → Postgres → schema, migrations, indexes → generate_history → extract_all → load.
-     Committed claims, bills and labels are loaded, never regenerated. -->
+```bash
+make setup PYTHON=python3.10    # or just `make setup` if python3 is 3.10+
+```
+In order:
+1. `venv`: creates `.venv` and installs the pinned `requirements.txt` (it also works when
+   `.venv` was created by `uv`, which has no pip).
+2. `env`: copies `.env.example` to `.env` if there is no `.env` (`LLM_PROVIDER=none`).
+3. `db`: `docker compose up -d db` and waits until the database is healthy.
+4. `schema`: applies `db/schema.sql`, then `db/migrations/*.sql` in order, then `db/indexes.sql`.
+5. `data`: for `DATA_VERSION=T`, `scripts/generate_history.py` (seeded); for `O`,
+   `scripts/import_provided.py`. Then `scripts/extract_all.py` and `scripts/load.py`.
+   Committed claims, bills and labels are loaded, never regenerated.
+
+Steps 3–5 run only when their files are in the repo. The database service is assumed to be
+called `db` in `docker-compose.yml`; if it has another name, use `make setup DB_SERVICE=<name>`. Until then they print
+`skipped: <file> is not in the repo yet (Member N)`, and the API uses in-memory storage.
+`DATA_VERSION` is read from `.env`, or from `.env.example` on a fresh clone; an exported
+variable overrides both.
+
 ## Run
+```bash
+make run                        # http://127.0.0.1:8000, OpenAPI docs at /docs
+make run PORT=8001 HOST=0.0.0.0
+curl -i localhost:8000/health   # 200 {"status":"ok","db":...,"storage":"memory"}
+curl localhost:8000/version     # {"commit_sha": "<git short SHA>", "model_version": "rules-v1+regex"}
+```
+`make run` sets `GIT_SHA` from `git rev-parse --short HEAD`, which `/version` reports.
+
 ## Test
+```bash
+make test                                   # every automated test (pytest -q), no database or LLM key needed
+make lint                                   # ruff lint + format check on the API code (blocking in CI)
+make lint-all                               # ruff lint on the whole repo (reported in CI, not blocking)
+.venv/bin/pytest tests/test_api_contract.py # API responses checked against contracts/*.schema.json;
+                                            # the six contract samples replayed end to end over HTTP
+make fuzz                                   # deeper fuzz run: 500 cases per endpoint (default in make test: 60)
+```
+`tests/test_api_fuzz.py` uses Schemathesis to generate requests from `/openapi.json`, valid and
+invalid, and fails on any 5xx, an undocumented status code, or a body that doesn't match
+the documented response. Runs are seeded, so a failure reproduces; the failure message
+includes a `curl` command for it.
+
 ## Decide all claims
-<!-- make decide: stores decisions with actor='batch'. -->
+```bash
+make decide     # runs scripts/decide_all.py (Member 2)
+```
+`scripts/decide_all.py` is not in the repo yet; until it is, the target says so. As specified
+in `contracts/interfaces.md` §3, it decides every claim in `(submitted_on, claim_id)` order and
+stores each decision with `actor='batch'`.
+
 ## Evaluate
-<!-- make eval: read-only. After changing the extraction prompt or LLM_PROVIDER, re-run extract_all + load. -->
+```bash
+make eval       # dev split; with no dev data yet, the six contract samples. Read-only.
+```
+After changing the extraction prompt or `LLM_PROVIDER`, re-run extraction and loading
+(`make data`) before evaluating. Details: [evaluation](evaluation.md).
+
+## Predict
+```bash
+make predict    # runs scripts/predict.py (Member 2)
+```
+`scripts/predict.py` is not in the repo yet; until it is, the target says so. As specified in
+`contracts/interfaces.md` §7, it writes `predictions/test_predictions.csv` under T and the
+organisers' template file under O.
+
+## Docker
+```bash
+make docker-build   # image expense-claim-checker:<sha> and :latest, Python 3.10, non-root (uid 10001)
+make docker-run     # port 8000, settings from .env
+```
+The image contains only `src/` and `contracts/`, has `GIT_SHA` baked in for `/version`, and
+has a Docker health check on `/health`.
+
+## CI
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+| Job | What it does |
+|---|---|
+| `lint` | ruff on the API code (blocking) and on the whole repo (reported, not blocking) |
+| `test` | `pytest -q` on Python 3.10 and 3.12, with a PostgreSQL 16 service |
+| `fresh-clone` | `make doctor`, `make setup`, `make test`, `make run`, then checks `/health` is ok and `/version` shows the commit |
+| `docker` | builds the image, runs it, checks `/health` and that it does not run as root |
+
+## Deploy
+Not deployed at present. The image runs on any container host (Render, Railway, Fly.io):
+build from the `Dockerfile` with the build argument `GIT_SHA=<commit>`, expose port 8000, set the
+variables from `.env.example` in the host's settings (never commit them), and use `/health`
+as the health check. `/version` must show the last commit before the freeze.
+
 ## Reset the database
+```bash
+docker compose down -v && make setup   # drops the database volume, then schema + data again
+```
+Until `docker-compose.yml` is in the repo, storage is in memory: restarting the API resets it.
+
 ## Configuration and secrets
-<!-- src/config.py is the only config file. LLM_PROVIDER=none by default. -->
+- `src/config.py` is the only module that reads environment variables. Each value is
+  validated at start-up, and a bad one fails with a message naming the variable.
+- `.env` is gitignored; `.env.example` lists every variable with safe defaults.
+- **Switch LLM provider:** set `LLM_PROVIDER` (`none` | `gemini` | `groq` | `ollama`),
+  `LLM_API_KEY` and `LLM_MODEL` in `.env`, restart the API, and check `/version`
+  (`model_version` names the model).
+- **Rotate the key:** create a new key with the provider, put it in `.env` (and in the
+  deployment's settings), restart, then revoke the old key.
+- Commits made with Claude Code are checked by `.claude/hooks/guard_commit.sh`, which
+  blocks staged keys, tokens and `.env` files. Check history with
+  `git log -p | grep -i -E "api_key|password|secret"`.
+
+## Logs
+The API writes one JSON object per line to stderr, with level from `LOG_LEVEL`. Every
+response has an `X-Request-ID` header; find everything that happened for a request with:
+```bash
+make run 2> api.log
+grep '"request_id": "<id>"' api.log
+```
+Events are listed in [the API reference](api.md#request-ids-and-logs).
+
 ## Troubleshooting
 | Symptom | Cause | Action |
 |---|---|---|
-| `/health` returns 503 | Database down | |
-| Extraction falls back to regex | LLM unavailable, rate-limited, or `LLM_PROVIDER=none` | |
+| `make setup` fails: "Python 3.10+ needed" | `python3` is older than 3.10 | `make setup PYTHON=python3.10` (or 3.11, 3.12) |
+| `make setup` fails installing packages | Python too new or too old for a pin | Use Python 3.10–3.12; `make clean && make setup` |
+| `make run`: address already in use | Something else is on port 8000 | `make run PORT=8001` (`make doctor` shows the ports) |
+| Database container won't start | Another PostgreSQL is on port 5432 | Stop it, or change the published port in `docker-compose.yml` |
+| `/health` 503 | Claims are stored in PostgreSQL and it is down | `docker compose ps`, `docker compose logs db`, then `make db` |
+| `/health` shows `"db":"down"` with 200 | Storage is in memory; the database isn't used | Nothing to do until the Postgres layer is merged |
+| Extraction falls back to regex | LLM unavailable, rate-limited, or `LLM_PROVIDER=none` | Look for the fallback WARNING in the log; check the key and `LLM_RPM`; the API still answers |
+| A 500 response | Unexpected error | Take the request ID from `detail` and `grep` the log for it; the traceback is there |
 | Bill stored with `is_duplicate = true` | Same vendor, bill number, date and amount as an earlier bill or history row | Expected: R5 rejects the claim; `duplicate_of` names the original |

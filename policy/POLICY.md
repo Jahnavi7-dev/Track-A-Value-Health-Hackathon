@@ -52,10 +52,10 @@ Company: *Fictional Co. Pvt. Ltd.* (synthetic, no real company). Currency: INR. 
 
 Every decision cites **exactly one** rule, the first that fired in this order:
 
-1. **Unreadable or missing data:** R1, R2, R13 (NEEDS_INFO)
+1. **Unreadable or missing data:** R1, R2, R13, R15 (NEEDS_INFO)
 2. **Duplicate:** R5 (REJECT)
-3. **Rule violations:** R3, R4, R7, R8, R9, R11, R6 (REJECT)
-4. **Missing documents:** R10, R12 (NEEDS_INFO)
+3. **Rule violations:** R3, R4, R7, R8, R9, R11, R16, R6 (REJECT)
+4. **Missing documents:** R10, R12, R14 (NEEDS_INFO)
 5. **Nothing fired:** R0 (APPROVE)
 
 Why this order: a claim we cannot read cannot be judged, so missing data comes first. A rule violation is final, so it outranks a missing document that could still be supplied.
@@ -64,4 +64,10 @@ All other rules that fired are recorded in the audit log. Every decision is stor
 
 ## Section H: Additional rules (v1.1)
 
-<!-- Append new rules here as R14, R15, R16. -->
+These three rules were added to version 1.0 at the start of the build. Existing rules were not renumbered.
+
+**R14. Weekend manager note.** A bill dated on a Saturday or Sunday needs a manager's note on the claim form explaining the business need. If any such bill has no note, the claim is **NEEDS_INFO**.
+
+**R15. Claims in INR only.** Every bill must be in Indian rupees (INR); all limits in this policy are in INR. If any bill is in another currency, the claim is **NEEDS_INFO** until it is resubmitted in INR.
+
+**R16. Hotel nights within the trip.** The number of hotel nights on a bill cannot exceed the nights in the trip (travel end date minus travel start date) plus one, matching the one-day tolerance of R3 (for example, arriving the evening before). A same-day trip therefore allows one night. Nights beyond that are **REJECTED**.

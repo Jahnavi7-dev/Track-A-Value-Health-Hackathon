@@ -101,8 +101,8 @@ Lean: only what the system needs. Exact column types are Member 1's call; **name
 
 | Table | Purpose | Key columns |
 |---|---|---|
-| `claims` | one row per claim form | `claim_id` PK, `employee_id`, `grade` CHECK IN ('G1','G2','G3'), `trip_purpose`, `travel_start`, `travel_end` CHECK (travel_end >= travel_start), `submitted_on`, `prior_approval_id` |
-| `bills` | one row per bill in a claim | `bill_id` PK, `claim_id` FK → claims, `source_file`, `raw_text`, `vendor`, `bill_number`, `bill_date`, `bill_time`, `amount` CHECK (amount >= 0), `category` CHECK IN (...), `gst_number`, `nights`, `train_class`, `cab_route_tag`, `has_alcohol`, `amount_ambiguous`, `is_duplicate` boolean NOT NULL DEFAULT false, `duplicate_of` text NULL, `raw_extracted` JSONB (stretch: GIN index). CHECK (NOT is_duplicate OR duplicate_of IS NOT NULL) |
+| `claims` | one row per claim form | `claim_id` PK, `employee_id`, `grade` CHECK IN ('G1','G2','G3'), `trip_purpose`, `travel_start`, `travel_end` CHECK (travel_end >= travel_start), `submitted_on`, `prior_approval_id`, `manager_note` text NULL (v1.1) |
+| `bills` | one row per bill in a claim | `bill_id` PK, `claim_id` FK → claims, `source_file`, `raw_text`, `vendor`, `bill_number`, `bill_date`, `bill_time`, `amount` CHECK (amount >= 0), `category` CHECK IN (...), `gst_number`, `nights`, `train_class`, `cab_route_tag`, `has_alcohol`, `amount_ambiguous`, `currency` text NOT NULL DEFAULT 'INR' CHECK (currency ~ '^[A-Z]{3}$') (v1.1), `is_duplicate` boolean NOT NULL DEFAULT false, `duplicate_of` text NULL, `raw_extracted` JSONB (stretch: GIN index). CHECK (NOT is_duplicate OR duplicate_of IS NOT NULL) |
 | `decisions` | one row per decision | `decision_id` PK, `claim_id` FK, `decision` CHECK IN ('APPROVE','REJECT','NEEDS_INFO'), `rule_id`, `reason`, `bill_id`, `model_version`, `decided_at` |
 | `audit_log` | trace of every decision | `audit_id` PK, `decision_id` FK, `claim_id`, `rule_hits` (text[] or JSONB), `input_hash`, `actor` CHECK IN ('api','batch'), `created_at` |
 | `claims_history` | 50,000 past claims (T: synthetic; O: provided) | `history_id` PK, `employee_id`, `claim_date`, `vendor`, `bill_number`, `amount`, `category`. Under O, `load.py` maps the provided columns onto these; extra provided columns are added by a migration, never by renaming these |
@@ -209,7 +209,7 @@ Who writes decisions:
 ### Member 3 → HTTP API (`src/api/main.py`)
 | Method | Path | Body / params | Returns |
 |---|---|---|---|
-| GET | `/health` | none | `{"status":"ok","db":"ok"}` (checks DB connection; 503 if down) |
+| GET | `/health` | none | `{"status":"ok","db":"ok","storage":"postgres"}` (checks DB connection with `SELECT 1`; 503 if down **and claims are stored in it**; with in-memory storage a down DB is reported as `"db":"down"` with 200) |
 | GET | `/version` | none | `{"commit_sha": "...", "model_version": "..."}` |
 | POST | `/claims` | `claim_submission.schema.json` | `{"claim_id": "...", "bill_ids": [...]}`. Flow: validate → `new_ids` → `pdf_to_text` for PDFs → `extract_bill` → `insert_claim` |
 | POST | `/claims/{claim_id}/decide` | none | decision.schema.json. Flow: `get_claim` → `decide` → `save_decision(actor='api')` |
@@ -231,17 +231,17 @@ When several rules fire, `rule_id` = the **first** in this order; the rest go in
 
 | Our design rule | Their rule ID (Version O) | Category |
 |---|---|---|
-| R1 claim form · R2 bill fields · R13 unclear total | | 1 |
+| R1 claim form · R2 bill fields · R13 unclear total · R15 currency | | 1 |
 | R5 duplicate | | 2 |
-| R3 · R4 · R7 · R8 · R9 · R11 · R6 | | 3 |
-| R10 · R12 | | 4 |
+| R3 · R4 · R7 · R8 · R9 · R11 · R16 · R6 | | 3 |
+| R10 · R12 · R14 | | 4 |
 | R0 approve | | 5 |
 | (their rules with no match here) | | |
 
-1. **Unreadable or missing data (NEEDS_INFO):** R1 (claim form fields), R2 (bill fields; bill_time for cabs), R13 (unclear total)
+1. **Unreadable or missing data (NEEDS_INFO):** R1 (claim form fields), R2 (bill fields; bill_time for cabs), R13 (unclear total), R15 (bill not in INR, so INR limits can't be applied)
 2. **Duplicate (REJECT):** R5 (any bill with `is_duplicate = true`)
-3. **Rule violations (REJECT):** R3 (dates outside trip), R4 (late submission), R7 (alcohol), R8 (cab timing/route), R9 (cab single-ride cap), R11 (train class), R6 (meal daily cap)
-4. **Missing documents (NEEDS_INFO):** R10 (hotel > ₹4,000/night needs prior approval), R12 (GST on hotel bills)
+3. **Rule violations (REJECT):** R3 (dates outside trip), R4 (late submission), R7 (alcohol), R8 (cab timing/route), R9 (cab single-ride cap), R11 (train class), R16 (hotel nights beyond the trip), R6 (meal daily cap)
+4. **Missing documents (NEEDS_INFO):** R10 (hotel > ₹4,000/night needs prior approval), R12 (GST on hotel bills), R14 (weekend bill without a manager note)
 5. **Nothing fired → APPROVE citing R0** ("all rules passed").
 
 Why: a claim we can't read can't be judged; a rule violation is final, so it outranks a missing document that could still be supplied.
@@ -253,6 +253,13 @@ Rule details fixed for code and tests:
 - **R7:** `has_alcohol = null` is treated as false.
 - **R8:** allowed if `cab_route_tag` is `airport`/`railway_station`, or bill_time is 21:01–23:59 or 00:00–05:59. 21:00 and 06:00–20:59 fire. A missing bill_time on a cab bill fires R2 instead.
 - **R11:** rank SL < 3A < 2A < 1A; CC = 3A, EC = 2A. G1 max 3A; G2/G3 max 2A. Any `prior_approval_id` allows any class.
+- **R14:** weekend = Saturday or Sunday of `bill_date`. Fires if any such bill exists and `manager_note` is null or blank. A bill with no date fires R2 instead.
+- **R15:** `currency` null or missing = INR. Fires if any bill's currency is not `INR`.
+- **R16:** allowed nights = (`travel_end − travel_start` in days) + 1, matching R3's ±1-day tolerance; a same-day trip allows 1 night. Fires if a hotel bill's `nights` > allowed nights. `nights` null does not fire (R2/R10 handle unreadable hotel bills).
+- **R14 for hotels** uses `bill_date`, which on hotel bills is the check-out date (known limitation, see docs/limitations.md).
+- **R15 outranks R5:** a duplicate bill in a foreign currency gets NEEDS_INFO, not REJECT, because an amount we can't judge in INR is treated as unreadable.
+
+**Schema change (v1.1, the kickoff data-layer change):** `claims.manager_note` and `bills.currency` are added as nullable/defaulted columns, so existing rows, queries and indexes keep working without a rewrite. No new index is needed: no query filters on these columns.
 
 ---
 

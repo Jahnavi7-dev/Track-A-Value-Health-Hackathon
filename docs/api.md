@@ -21,6 +21,36 @@ Base URL: `http://localhost:8000`
 |---|---|
 | 404 | Unknown claim |
 | 422 | Invalid request body or parameters (wrong types, bad formats, unknown fields, a bill with neither or both of `raw_text`/`pdf_base64`). Missing claim-form fields are **not** an error: the claim is stored and R1 returns NEEDS_INFO |
-| 503 | Database unavailable |
+| 503 | `GET /health` only: claims are stored in the database (`storage: postgres`) and it is unavailable. With in-memory storage a database that is down is reported as `db: down` with status 200 |
+| 500 | Unexpected error. The body never contains a traceback; `detail` quotes the request ID, and the traceback is in the server log under that ID |
+
+Every error body is JSON `{"error": "<code>", "detail": ...}`.
 
 A duplicate bill is never an HTTP error: it is stored with `is_duplicate = true` and the decision is REJECT under R5.
+
+## Request IDs and logs
+Every response carries an `X-Request-ID` header (`src/api/middleware.py`). Send your own
+`X-Request-ID` (1–64 characters from `A-Z a-z 0-9 . _ -`) and it is echoed back; anything
+else is replaced by a new random ID.
+
+The server logs one JSON object per line on stderr (`src/api/logging_setup.py`, level from
+`LOG_LEVEL`). Every line written while a request runs, including lines from the extractor and
+the engine, has that request's `request_id`, so one request can be traced end to end:
+
+```bash
+curl -s -X POST localhost:8000/claims/CLM-0001/decide -H 'X-Request-ID: check-1'
+# server log:
+# {"level": "INFO", "logger": "src.api.services", "event": "decision", "request_id": "check-1",
+#  "claim_id": "CLM-0001", "decision": "APPROVE", "rule_id": "R0", "model_version": "rules-v1+regex", ...}
+# {"level": "INFO", "logger": "src.api.access", "event": "request", "request_id": "check-1",
+#  "method": "POST", "path": "/claims/CLM-0001/decide", "status": 200, "latency_ms": 1.5}
+```
+
+| Event | When | Fields |
+|---|---|---|
+| `request` | every request, when it ends (WARNING for 5xx) | `method`, `path`, `status`, `latency_ms` |
+| `claim_stored` | `POST /claims` stored a claim | `claim_id`, `bills`, `duplicates` |
+| `decision` | `POST /claims/{claim_id}/decide` stored a decision | `claim_id`, `decision`, `rule_id`, `model_version`, `all_rule_hits` |
+| `request_error` | a 404 or 422 | `status`, `error` |
+| `unhandled_error` | a 500 | `method`, `path`, `exc_type`, `traceback` |
+| `db_ping_failed` | `/health` could not reach the database | `error` (exception type only; the URL is never logged) |
