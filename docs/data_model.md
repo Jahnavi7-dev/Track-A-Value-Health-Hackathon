@@ -31,3 +31,30 @@
 
 ## Schema change
 <!-- The data-layer change and why no rewrite was needed. -->
+
+### v1.1 (kickoff): `claims.manager_note`, `bills.currency`
+
+Policy v1.1 adds R14 (weekend manager note) and R15 (claims in INR only). The data layer needs two
+columns, added by [`db/migrations/002_v11.sql`](../db/migrations/002_v11.sql) and also present in
+[`db/schema.sql`](../db/schema.sql) so a fresh setup has them:
+
+| Column | Type | Existing rows |
+|---|---|---|
+| `claims.manager_note` | `TEXT NULL` | `NULL` (no note) |
+| `bills.currency` | `TEXT NOT NULL DEFAULT 'INR' CHECK (currency ~ '^[A-Z]{3}$')` | `'INR'`, the documented default (a missing currency means INR in `contracts/claim.schema.json`) |
+
+**No rewrite needed:**
+- **Existing tables:** both columns are nullable or have a default, so existing rows stay valid with no
+  hand-written data change. (On PostgreSQL 11+ a constant `DEFAULT` doesn't rewrite the table; the
+  `CHECK` is validated against the existing rows, which all hold `'INR'`.)
+- **Existing queries:** every query names its columns, so they keep working unchanged. `insert_claim`
+  now also writes `manager_note` and `currency` (`NULL`/blank currency → `'INR'`), and `get_claim`
+  returns them in the `claim.schema.json` shape: `manager_note` on the claim, `currency` in each bill's
+  `extracted` block.
+- **Existing indexes:** untouched, and still used by the same queries.
+- **No new index:** R14 and R15 are checked per claim in Python on the claim `get_claim` returns; no SQL
+  query filters, joins or sorts on either column.
+- **Order-safe:** `make schema` applies `schema.sql` and then every migration, so the migration uses
+  `ADD COLUMN IF NOT EXISTS` and is a no-op on a fresh database. `scripts/load.py` checks both columns
+  exist before loading and says to apply the migration if not.
+

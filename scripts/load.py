@@ -77,7 +77,42 @@ def verify_history(conn):
 
 
 # =====================================================
-# 3. LOAD EXPENSE CLAIMS
+# 3. CHECK THE SCHEMA IS v1.1
+# =====================================================
+
+# Columns added by db/migrations/002_v11.sql (policy v1.1: R14 manager_note, R15 currency).
+V11_COLUMNS = {("claims", "manager_note"), ("bills", "currency")}
+
+
+def verify_schema_v11(conn):
+    """Fail early with a clear message if the v1.1 migration hasn't been applied.
+
+    insert_claim writes claims.manager_note and bills.currency; without them every claim insert
+    would fail halfway through the load.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT table_name, column_name
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND (table_name, column_name) IN (('claims', 'manager_note'), ('bills', 'currency'))
+            """
+        )
+        found = {(table, column) for table, column in cur.fetchall()}
+
+    missing = sorted(V11_COLUMNS - found)
+    if missing:
+        names = ", ".join(f"{table}.{column}" for table, column in missing)
+        raise RuntimeError(
+            f"Schema is older than v1.1 (missing {names}). "
+            "Apply db/migrations/002_v11.sql (make schema does it), then load again."
+        )
+    print("Schema verified: v1.1 columns present (claims.manager_note, bills.currency).")
+
+
+# =====================================================
+# 4. LOAD EXPENSE CLAIMS
 # =====================================================
 
 def load_claims(conn):
@@ -148,7 +183,7 @@ def load_claims(conn):
 
 
 # =====================================================
-# 4. MAIN
+# 5. MAIN
 # =====================================================
 
 def main():
@@ -156,6 +191,7 @@ def main():
     with psycopg.connect(DATABASE_URL) as conn:
 
         verify_history(conn)
+        verify_schema_v11(conn)
         load_claims(conn)
 
         with conn.cursor() as cur:

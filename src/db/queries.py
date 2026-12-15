@@ -1,5 +1,9 @@
 
+import datetime
+import decimal
+
 from psycopg import errors
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 
@@ -104,6 +108,16 @@ def find_duplicate_bill(
 # 3. INSERT CLAIM AND BILLS
 # =====================================================
 
+DEFAULT_CURRENCY = "INR"  # claim.schema.json: a missing currency means INR (R15, v1.1)
+
+
+def _currency(value):
+    """bills.currency: the bill's ISO code, upper-cased; None or blank -> 'INR' (the column is NOT NULL)."""
+    if value is None or not str(value).strip():
+        return DEFAULT_CURRENCY
+    return str(value).strip().upper()
+
+
 def insert_claim(conn, claim):
     """
     Insert one claim and its bills.
@@ -127,9 +141,10 @@ def insert_claim(conn, claim):
                 travel_start,
                 travel_end,
                 submitted_on,
-                prior_approval_id
+                prior_approval_id,
+                manager_note
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 claim["claim_id"],
@@ -139,7 +154,8 @@ def insert_claim(conn, claim):
                 claim.get("travel_start"),
                 claim.get("travel_end"),
                 claim["submitted_on"],
-                claim.get("prior_approval_id")
+                claim.get("prior_approval_id"),
+                claim.get("manager_note")
             )
         )
 
@@ -170,6 +186,7 @@ def insert_claim(conn, claim):
                 extracted.get("cab_route_tag"),
                 extracted.get("has_alcohol"),
                 extracted.get("amount_ambiguous"),
+                _currency(extracted.get("currency")),
                 Jsonb(extracted)
             )
 
@@ -209,19 +226,20 @@ def insert_claim(conn, claim):
                             cab_route_tag,
                             has_alcohol,
                             amount_ambiguous,
+                            currency,
                             is_duplicate,
                             duplicate_of,
                             raw_extracted
                         )
                         VALUES (
                             %s, %s, %s, %s, %s, %s, %s, %s,
-                            %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s,
                             TRUE, %s, %s
                         )
                         """,
-                        bill_values[:16] + (
+                        bill_values[:17] + (
                             duplicate_of,
-                            bill_values[16]
+                            bill_values[17]
                         )
                     )
 
@@ -247,13 +265,14 @@ def insert_claim(conn, claim):
                             cab_route_tag,
                             has_alcohol,
                             amount_ambiguous,
+                            currency,
                             is_duplicate,
                             duplicate_of,
                             raw_extracted
                         )
                         VALUES (
                             %s, %s, %s, %s, %s, %s, %s, %s,
-                            %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s, %s, %s, %s,
                             FALSE, NULL, %s
                         )
                         """,
@@ -331,19 +350,20 @@ def insert_claim(conn, claim):
                         cab_route_tag,
                         has_alcohol,
                         amount_ambiguous,
+                        currency,
                         is_duplicate,
                         duplicate_of,
                         raw_extracted
                     )
                     VALUES (
                         %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s,
                         TRUE, %s, %s
                     )
                     """,
-                    bill_values[:16] + (
+                    bill_values[:17] + (
                         original[0],
-                        bill_values[16]
+                        bill_values[17]
                     )
                 )
 
@@ -470,10 +490,52 @@ def meal_total_for_day(conn, employee_id, day, claim_id):
 # 5. GET ONE CLAIM
 # =====================================================
 
-def get_claim(conn, claim_id):
-    """Fetch one claim and its bills."""
+_CLAIM_FIELDS = (
+    "claim_id",
+    "employee_id",
+    "grade",
+    "trip_purpose",
+    "travel_start",
+    "travel_end",
+    "submitted_on",
+    "prior_approval_id",
+    "manager_note",
+)
+_EXTRACTED_FIELDS = (
+    "vendor",
+    "bill_number",
+    "bill_date",
+    "bill_time",
+    "amount",
+    "amount_ambiguous",
+    "category",
+    "gst_number",
+    "nights",
+    "train_class",
+    "cab_route_tag",
+    "has_alcohol",
+    "currency",
+)
 
-    with conn.cursor() as cur:
+
+def _json_value(value):
+    """DATE -> 'YYYY-MM-DD', TIME -> 'HH:MM', NUMERIC -> float; everything else unchanged."""
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if isinstance(value, datetime.time):
+        return value.strftime("%H:%M")
+    if isinstance(value, decimal.Decimal):
+        return float(value)
+    return value
+
+
+def get_claim(conn, claim_id):
+    """The claim as a contracts/claim.schema.json object, rebuilt from claims + bills, or None.
+
+    Includes manager_note on the claim and currency in each bill's extracted block (v1.1).
+    """
+
+    with conn.cursor(row_factory=dict_row) as cur:
 
         cur.execute(
             """
@@ -484,9 +546,9 @@ def get_claim(conn, claim_id):
             (claim_id,)
         )
 
-        claim = cur.fetchone()
+        row = cur.fetchone()
 
-        if claim is None:
+        if row is None:
             return None
 
         cur.execute(
@@ -499,12 +561,24 @@ def get_claim(conn, claim_id):
             (claim_id,)
         )
 
-        bills = cur.fetchall()
+        bill_rows = cur.fetchall()
 
-        return {
-            "claim": claim,
-            "bills": bills
-        }
+    claim = {field: _json_value(row.get(field)) for field in _CLAIM_FIELDS}
+    claim["bills"] = []
+
+    for bill in bill_rows:
+        extracted = {field: _json_value(bill.get(field)) for field in _EXTRACTED_FIELDS}
+        extracted["amount_ambiguous"] = bool(extracted["amount_ambiguous"])  # schema: boolean, not null
+        claim["bills"].append({
+            "bill_id": bill["bill_id"],
+            "source_file": bill["source_file"],
+            "raw_text": bill["raw_text"],
+            "is_duplicate": bill["is_duplicate"],
+            "duplicate_of": bill["duplicate_of"],
+            "extracted": extracted,
+        })
+
+    return claim
 
 
 # =====================================================

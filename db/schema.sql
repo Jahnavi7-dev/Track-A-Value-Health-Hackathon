@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS claims (
     travel_end DATE,
     submitted_on DATE NOT NULL,
     prior_approval_id TEXT,
+    manager_note TEXT,  -- v1.1, R14 (db/migrations/002_v11.sql)
 
     CHECK (
         travel_start IS NULL
@@ -74,6 +75,10 @@ CREATE TABLE IF NOT EXISTS bills (
 
     has_alcohol BOOLEAN,
     amount_ambiguous BOOLEAN,
+
+    -- v1.1, R15 (db/migrations/002_v11.sql): ISO 4217 code; missing = INR
+    currency TEXT NOT NULL DEFAULT 'INR'
+        CHECK (currency ~ '^[A-Z]{3}$'),
 
     is_duplicate BOOLEAN NOT NULL DEFAULT FALSE,
     duplicate_of TEXT,
