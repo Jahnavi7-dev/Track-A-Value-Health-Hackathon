@@ -58,7 +58,7 @@ EXTRACTED_FIELDS = list(EXTRACTED_SCHEMA["properties"])
 _VALIDATOR = Draft202012Validator(EXTRACTED_SCHEMA, format_checker=Draft202012Validator.FORMAT_CHECKER)
 
 # Bump when the prompt changes, so old cache entries are not reused.
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"  # v2: currency field (R15, policy v1.1)
 # Used only when LLM_MODEL is blank; LLM_MODEL from .env / the environment always wins.
 DEFAULT_MODELS = {
     "gemini": "gemini-2.5-flash",
@@ -84,14 +84,15 @@ PROMPT_TEMPLATE = """You extract fields from one expense bill. Return JSON ONLY:
   "bill_number": string or null,     // bill / invoice / receipt / trip / PNR number
   "bill_date": string or null,       // YYYY-MM-DD; dates like 03/11/2026 are day-first; hotels: the check-out date
   "bill_time": string or null,       // HH:MM, 24-hour (for cabs: the ride start time)
-  "amount": number or null,          // final payable total in INR, digits only, no currency sign
+  "amount": number or null,          // final payable total in the bill's own currency, digits only, no sign; never convert
   "amount_ambiguous": true or false, // true if more than one possible total appears and you cannot tell which is payable
   "category": "meal" | "cab" | "hotel" | "train" | null,
   "gst_number": string or null,      // 15-character GSTIN exactly as printed
   "nights": integer or null,         // hotel bills only
   "train_class": "SL" | "3A" | "2A" | "1A" | "CC" | "EC" | null,  // train bills only
   "cab_route_tag": "airport" | "railway_station" | "other" | null, // cab bills only: trip to/from an airport, a railway station, or neither
-  "has_alcohol": true | false | null // true if any alcoholic drink is on the bill
+  "has_alcohol": true | false | null, // true if any alcoholic drink is on the bill
+  "currency": string or null         // 3-letter ISO code of the amount: ₹ / Rs / INR -> "INR", $ / USD -> "USD", € / EUR -> "EUR"; null if not shown or unclear
 }}
 
 Rules:
@@ -166,6 +167,24 @@ def _norm_int(v):
     return v
 
 
+_CURRENCY_ALIASES = {
+    "₹": "INR", "RS": "INR", "RS.": "INR", "RUPEE": "INR", "RUPEES": "INR",
+    "$": "USD", "US$": "USD", "DOLLAR": "USD", "DOLLARS": "USD",
+    "€": "EUR", "EURO": "EUR", "EUROS": "EUR",
+}
+
+
+def _norm_currency(v):
+    """₹/Rs/INR -> INR, $/USD -> USD, €/EUR -> EUR; any other 3-letter code kept; anything else -> None (unclear)."""
+    s = _norm_str(v)
+    if s is None:
+        return None
+    key = s.upper().replace(" ", "")
+    if key in _CURRENCY_ALIASES:
+        return _CURRENCY_ALIASES[key]
+    return key if re.fullmatch(r"[A-Z]{3}", key) else None
+
+
 def _norm_bool(v):
     if isinstance(v, str) and v.strip().lower() in ("true", "false"):
         return v.strip().lower() == "true"
@@ -187,6 +206,7 @@ def normalise(data: dict, raw_text: str = "") -> dict:
         "train_class": _norm_train_class(data.get("train_class")),
         "cab_route_tag": _norm_lower(data.get("cab_route_tag")),
         "has_alcohol": _norm_bool(data.get("has_alcohol")),
+        "currency": _norm_currency(data.get("currency")),
     }
     if out["amount_ambiguous"] is None:
         out["amount_ambiguous"] = False

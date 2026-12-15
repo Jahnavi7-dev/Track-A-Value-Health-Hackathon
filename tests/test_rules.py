@@ -86,10 +86,11 @@ def test_every_rule_returns_none_on_a_clean_claim(rule, db):
     assert rule.check(c, db) is None
 
 
-def test_precedence_lists_all_13_rules_once():
+def test_precedence_lists_all_16_rules_once():
+    """R1-R13 (v1.0) and R14-R16 (v1.1), in the order of contracts/interfaces.md §4."""
     ids = [r.RULE_ID for r in RULES_IN_PRECEDENCE]
-    assert sorted(ids, key=lambda s: int(s[1:])) == [f"R{i}" for i in range(1, 14)]
-    assert ids == ["R1", "R2", "R13", "R5", "R3", "R4", "R7", "R8", "R9", "R11", "R6", "R10", "R12"]
+    assert sorted(ids, key=lambda s: int(s[1:])) == [f"R{i}" for i in range(1, 17)]
+    assert ids == ["R1", "R2", "R13", "R15", "R5", "R3", "R4", "R7", "R8", "R9", "R11", "R16", "R6", "R10", "R12", "R14"]
 
 
 def test_hit_shape_and_one_line_reason_with_numbers(db):

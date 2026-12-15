@@ -194,17 +194,17 @@ def test_baseline_uses_regex_and_skips_sql_rules(mock_claims):
         "CLM-9005": "R1",
         "CLM-9006": "R0",   # duplicate needs SQL: missed by the baseline
     }
-    assert all(d["model_version"] == "baseline-regex-v1" for d in got.values())
+    assert all(d["model_version"] == "baseline-regex-v2" for d in got.values())
     assert not {"R5", "R6"} & {r for d in got.values() for r in d["all_rule_hits"]}
 
 
 # --------------------------------------------------------------------------- model version
 
 @pytest.mark.parametrize("env, expected", [
-    ({"LLM_PROVIDER": "none"}, "rules-v1+regex"),
-    ({"LLM_PROVIDER": "gemini", "LLM_MODEL": "gemini-flash-latest"}, "rules-v1+gemini-flash-latest"),
-    ({"LLM_PROVIDER": "gemini", "LLM_MODEL": ""}, "rules-v1+gemini-2.5-flash"),
-    ({"LLM_PROVIDER": "openai"}, "rules-v1+regex"),
+    ({"LLM_PROVIDER": "none"}, "rules-v2+regex"),
+    ({"LLM_PROVIDER": "gemini", "LLM_MODEL": "gemini-flash-latest"}, "rules-v2+gemini-flash-latest"),
+    ({"LLM_PROVIDER": "gemini", "LLM_MODEL": ""}, "rules-v2+gemini-2.5-flash"),
+    ({"LLM_PROVIDER": "openai"}, "rules-v2+regex"),
 ])
 def test_model_version(monkeypatch, env, expected):
     for k, v in env.items():
@@ -213,4 +213,4 @@ def test_model_version(monkeypatch, env, expected):
 
 
 def test_model_version_constant_is_set():
-    assert engine.MODEL_VERSION.startswith("rules-v1+")
+    assert engine.MODEL_VERSION.startswith("rules-v2+")

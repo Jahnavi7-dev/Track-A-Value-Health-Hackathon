@@ -17,9 +17,17 @@ EXTRACTED_KEYS = set(EXTRACTED_SCHEMA["properties"])
 # --------------------------------------------------------------------------- contract
 
 def test_contract_samples_match_exactly(mock_claim):
-    """Every bill in contracts/samples gives exactly its 'extracted' block."""
+    """Every bill in contracts/samples gives exactly its 'extracted' block.
+
+    The samples predate v1.1 and have no `currency` key; missing means INR, so the extractor may say
+    INR (a "Rs" / "₹" marker) or null (no marker) there, and every other field must match exactly.
+    """
     for bill in mock_claim["bills"]:
-        assert extract_bill_regex(bill["raw_text"]) == bill["extracted"], bill["bill_id"]
+        got = extract_bill_regex(bill["raw_text"])
+        expected = bill["extracted"]
+        if "currency" not in expected:
+            assert got.pop("currency") in (None, "INR"), bill["bill_id"]
+        assert got == expected, bill["bill_id"]
 
 
 @pytest.mark.parametrize("text", [

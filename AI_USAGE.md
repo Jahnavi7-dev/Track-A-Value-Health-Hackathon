@@ -38,19 +38,19 @@
 - **What we asked:** Start the API once and check that `/health` and `/version` respond.
 - **What the agent did wrong:** It stated "no Postgres running" without checking. Its own check printed two lines showing a Homebrew PostgreSQL 17 listening on port 5432, directly above its "(none above = no Postgres running)" conclusion. It also masked the database password with plain text replacement; because the user, password and database name are all `claims`, the real error (`role "claims" does not exist`) became `role "***" does not exist` and looked like a secret problem.
 - **How we caught it:** We asked the agent to list everything it had got wrong during the API build, and compared its summary with the raw command output.
-- **Fix:** Checks now read the actual port or process output before drawing conclusions, and only the password field of `DATABASE_URL` is masked.
+- **Fix:** No code change was needed: the bad masking was in the agent's diagnostic script, not in the API. When `/health` can't reach the database, the API logs `db_ping_failed` with only the exception type (`error`), never `DATABASE_URL` or the driver's message, so nothing can leak or be garbled. The wrong "no Postgres running" conclusion is a review habit, not code: check the raw command output before accepting the agent's summary.
 
 ### 3b. (Member 2, API contributions) A claim-ID generator that breaks the contract
 - **What we asked:** Assign IDs to new claims submitted through `POST /claims`.
 - **What the agent did wrong:** `fake_db.new_ids` could return IDs in the CLM-9001–9999 range reserved for the mock claims, and after CLM-9000 it jumped to CLM-10000, which breaks the four-digit pattern in `contracts/claim.schema.json`. The tests never reached that range.
 - **How we caught it:** In the same self-review, we asked for bugs still in the code; the agent then reproduced both cases.
-- **Fix:** `new_ids` refuses to issue reserved IDs or go past the ID space (clear error instead), with tests for both edges.
+- **Fix:** `new_ids` never issues CLM-9001–9999 and raises `IdSpaceExhausted` (naming the last valid ID) instead of going past CLM-9000 or BILL-99999; a failed call uses up no IDs. `tests/test_fake_db_ids.py` covers both edges, including the "CLM-9000 already stored" case.
 
 ### 3c. (Member 2, API contributions) A health check that would fail the fresh-clone check
 - **What we asked:** `/health` should ping the database and report its status.
 - **What the agent did wrong:** `.env.example` sets `DATABASE_URL`, so `/health` returned 503 on a fresh clone without Postgres, even though the API works fully with in-memory storage. The agent also added a `storage` key and a `not_configured` value that the contract doesn't define, and presented the gap as a deliberate choice.
 - **How we caught it:** Reviewing the agent's summary against `docs/team/workstream-3-api-and-production.md` (the fresh-clone step `curl localhost:8000/health`) and `contracts/interfaces.md` §3.
-- **Fix:** Aligned `/health` with the contract and with how the service is actually run (see the README run instructions).
+- **Fix:** Member 3 changed `/health` to return 503 only when claims are stored in the database (`storage` = `postgres`). With today's in-memory storage it answers 200 and reports a down database as `"db": "down"`, so a fresh clone passes `curl localhost:8000/health` even though `.env.example` sets `DATABASE_URL`. The `storage` key and that rule were added to `contracts/interfaces.md` §3 in the same PR (see 4c), so the contract now matches the code, not the other way round.
 
 ### 4. (Member 3) A requirements file that couldn't install on Python 3.10 was committed
 - **What we asked:** Merge the pinned `requirements.txt` from `main` with ours and check it installs on Python 3.10.

@@ -244,6 +244,23 @@ def _cab_route_tag(text: str) -> str:
     return "other"
 
 
+# R15 (v1.1): currency markers. "Rs" only before an amount, so words like "Mrs" don't count.
+_CURRENCY_MARKERS = (
+    ("INR", re.compile(r"₹|\bINR\b|\bRs\.?(?=\s*\d)|\brupees?\b", re.IGNORECASE)),
+    ("USD", re.compile(r"US\$|\$|\bUSD\b|\bdollars?\b", re.IGNORECASE)),
+    ("EUR", re.compile(r"€|\bEUR\b|\beuros?\b", re.IGNORECASE)),
+)
+
+
+def _currency(text: str) -> str | None:
+    """ISO code when the bill shows exactly one currency; None when it shows none or several (unclear).
+
+    None counts as INR in the rules (contracts/claim.schema.json), so a bill without any marker is INR.
+    """
+    found = {code for code, pattern in _CURRENCY_MARKERS if pattern.search(text)}
+    return found.pop() if len(found) == 1 else None
+
+
 def _has_alcohol(text: str, category: str | None) -> bool | None:
     if _ALCOHOL_RE.search(text):
         return True
@@ -265,6 +282,7 @@ def _empty() -> dict:
         "train_class": None,
         "cab_route_tag": None,
         "has_alcohol": None,
+        "currency": None,
     }
 
 
@@ -300,6 +318,7 @@ def extract_bill_regex(raw_text: str) -> dict:
             train_class=_train_class(text) if category == "train" else None,
             cab_route_tag=_cab_route_tag(text) if category == "cab" else None,
             has_alcohol=_has_alcohol(text, category),
+            currency=_currency(text),
         )
     except Exception:  # never raise on a bad bill: return what we have
         pass

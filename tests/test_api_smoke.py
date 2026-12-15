@@ -100,7 +100,7 @@ def test_health_real_ping_never_logs_the_url(client, monkeypatch, caplog):
 def test_version_has_both_keys(client):
     body = client.get("/version").json()
     assert set(body) == {"commit_sha", "model_version"}
-    assert body["commit_sha"] and body["model_version"].startswith("rules-v1+")
+    assert body["commit_sha"] and body["model_version"].startswith("rules-v2+")
 
 
 def test_version_prefers_git_sha_env(client, monkeypatch):

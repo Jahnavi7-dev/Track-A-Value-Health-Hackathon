@@ -21,8 +21,8 @@ from src.rules import r05_duplicate, r06_meal_cap
 from src.rules._common import bills, rs, to_amount
 from src.rules.precedence import APPROVE_RULE_ID, RULES_IN_PRECEDENCE
 
-RULES_VERSION = "rules-v1"
-BASELINE_VERSION = "baseline-regex-v1"
+RULES_VERSION = "rules-v2"  # v2: R14-R16 (policy v1.1)
+BASELINE_VERSION = "baseline-regex-v2"  # v2: single-bill rules now include R14-R16
 REASON_MAX_LENGTH = 200  # decision.schema.json
 
 # Cross-claim rules that need SQL; the baseline leaves them out.
@@ -37,7 +37,7 @@ READ_FUNCTIONS = frozenset({
 
 
 def _model_version() -> str:
-    """'rules-v1+<LLM_MODEL>' or 'rules-v1+regex' when LLM_PROVIDER=none."""
+    """'rules-v2+<LLM_MODEL>' or 'rules-v2+regex' when LLM_PROVIDER=none."""
     try:
         s = get_settings()
     except ValueError:  # unknown provider: extraction falls back to regex
