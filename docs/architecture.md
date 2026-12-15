@@ -19,7 +19,7 @@ code decides.**
 | Errors | `src/api/errors.py` | One JSON error shape for every status; 500s never show a traceback | in repo |
 | Showcase UI | `src/api/ui/`, mounted by `main.mount_ui` | One static page at `/ui/` that calls the public endpoints | in repo |
 | Request context | `src/api/middleware.py`, `logging_setup.py` | `X-Request-ID` on every response; JSON logs carrying the request ID | in repo |
-| Storage adapter | `src/api/storage.py` | The one place that decides where claims live; `/health` reports it | in repo (in-memory) |
+| Storage adapter | `src/api/storage.py` | The one place that decides where claims live (PostgreSQL, or memory without a database); `/health` reports it | in repo |
 | Extraction | `src/extract/` | LLM extraction (Gemini, Groq or Ollama) validated against `claim.schema.json`, with cache and regex fallback; `pdf_to_text` | in repo |
 | Rule engine | `src/rules/`, `src/engine/` | One function per rule, precedence order, `decide()` (read-only) | in repo |
 | Evaluation | `src/eval/` | Accuracy and rule-citation accuracy against labels and baselines; never writes | in repo |
@@ -36,7 +36,7 @@ flowchart LR
   V --> P[pdf_to_text for PDF bills]
   P --> X[extract: LLM, regex fallback]
   X --> I[insert_claim: duplicate flag]
-  I --> S[(Storage: in memory now, PostgreSQL after the swap)]
+  I --> S[(Storage: PostgreSQL; memory without a database)]
   C -->|POST /claims/id/decide| G[get_claim]
   S --> G
   G --> D[decide: rules + precedence, read-only]
@@ -45,10 +45,17 @@ flowchart LR
   D -->|decision.schema.json| C
 ```
 
-Storage goes through one adapter (`storage.get_db()`), which returns an object with Member 1's
-function signatures (`contracts/interfaces.md` §3). Today it is the in-memory store in
-`src/engine/fake_db.py`. When `src/db/queries.py` is merged, the swap is one line in
-`get_db()`, and `storage.BACKEND` becomes `postgres`.
+Storage goes through one adapter (`storage.open_db()`, the `get_db` dependency). It returns an
+object with Member 1's function signatures (`contracts/interfaces.md` §3), either
+`src/db/queries.py` on a per-request connection or the in-memory `src/engine/fake_db.py`.
+- **Choosing a backend:** PostgreSQL when the database answers and has the schema, decided once
+  per process.
+- **Transactions:** the API opens one for each write (`storage.transaction`). `new_ids` and
+  `insert_claim` share one, and so do `save_decision`'s decision and audit rows.
+- **IDs:** `new_ids` takes a transaction-scoped advisory lock, so two requests never get the same
+  claim ID.
+- **Extraction happens first:** it can be a slow LLM call, so it runs before that transaction
+  opens.
 
 ## API layers
 ```
@@ -91,8 +98,8 @@ ID, and the traceback is in the server log under that ID.
   `api`) and the batch script (actor `batch`) store decisions, so evaluation can never
   change the database.
 - **`/health` reports what the service needs.** It returns 503 only when claims are stored
-  in a database that is down. With in-memory storage it reports the database state but
-  stays 200 (`contracts/interfaces.md` §3).
+  in a database that is down. With in-memory storage (no database at start-up) it reports
+  the database state but stays 200 (`contracts/interfaces.md` §3).
 - **Works with no LLM key.** `LLM_PROVIDER=none` is the default, so setup, tests, the API and
   CI run on regex extraction alone.
 - **Python 3.10 everywhere.** It is the lowest supported version: dependencies are pinned to
