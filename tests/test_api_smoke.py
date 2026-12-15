@@ -41,6 +41,7 @@ def as_submission(mock_claim):
 
 # --------------------------------------------------------------------------- service endpoints
 
+
 def test_health_without_a_database(client):
     r = client.get("/health")
     assert r.status_code == 200
@@ -55,12 +56,12 @@ def test_health_with_a_database_that_answers(client, monkeypatch):
 
 
 def test_health_503_when_configured_database_is_down(client, monkeypatch, caplog):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:secret-pw@127.0.0.1:1/claims")   # nothing listens on port 1
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:secret-pw@127.0.0.1:1/claims")  # nothing listens on port 1
     with caplog.at_level(logging.WARNING):
         r = client.get("/health")
     assert r.status_code == 503
     assert r.json() == {"status": "error", "db": "down", "storage": "memory"}
-    assert all("secret-pw" not in rec.getMessage() for rec in caplog.records)          # URL never logged
+    assert all("secret-pw" not in rec.getMessage() for rec in caplog.records)  # URL never logged
 
 
 def test_version_has_both_keys(client):
@@ -76,6 +77,7 @@ def test_version_prefers_git_sha_env(client, monkeypatch):
 
 # --------------------------------------------------------------------------- claim flow
 
+
 def test_submit_decide_get_roundtrip(client, caplog):
     r = submit(client, SUBMISSION)
     assert r.status_code == 201
@@ -88,8 +90,11 @@ def test_submit_decide_get_roundtrip(client, caplog):
     decision = d.json()
     assert [e.message for e in DECISION_VALIDATOR.iter_errors(decision)] == []
     assert (decision["decision"], decision["rule_id"]) == ("APPROVE", "R0")
-    assert any(rec.getMessage() == f"decision claim_id={created['claim_id']} decision=APPROVE rule_id=R0 "
-                                   f"model_version={decision['model_version']}" for rec in caplog.records)
+    assert any(
+        rec.getMessage() == f"decision claim_id={created['claim_id']} decision=APPROVE rule_id=R0 "
+        f"model_version={decision['model_version']}"
+        for rec in caplog.records
+    )
 
     g = client.get(f"/claims/{created['claim_id']}").json()
     assert g["decision"] == decision
@@ -127,26 +132,32 @@ def test_deciding_twice_keeps_the_latest(client):
 
 # --------------------------------------------------------------------------- errors
 
-@pytest.mark.parametrize("body, loc", [
-    ({"submitted_on": "2026-11-10"}, "body"),                                            # bills missing
-    ({**SUBMISSION, "bills": []}, "bills"),                                             # no bills
-    ({**SUBMISSION, "grade": "G9"}, "grade"),                                           # not in the enum
-    ({**SUBMISSION, "employee_id": 101}, "employee_id"),                                # wrong type
-    ({**SUBMISSION, "submitted_on": "10/11/2026"}, "submitted_on"),                     # not a date
-    ({**SUBMISSION, "claim_id": "CLM-0001"}, "body"),                                   # client may not send IDs
-    ({**SUBMISSION, "bills": [{"filename": "a.txt"}]}, "bills/0"),                       # no text
-    ({**SUBMISSION, "bills": [{"filename": "a.txt", "raw_text": "x", "pdf_base64": "eA=="}]}, "bills/0"),  # both
-    ({**SUBMISSION, "bills": [{"filename": "a.pdf", "pdf_base64": "%%%"}]}, "bills/0/pdf_base64"),          # bad base64
-    ({**SUBMISSION, "bills": [{"filename": "a.pdf",
-                              "pdf_base64": base64.b64encode(b"just text").decode()}]}, "bills/0/pdf_base64"),  # not a PDF
-])
+
+@pytest.mark.parametrize(
+    "body, loc",
+    [
+        ({"submitted_on": "2026-11-10"}, "body"),  # bills missing
+        ({**SUBMISSION, "bills": []}, "bills"),  # no bills
+        ({**SUBMISSION, "grade": "G9"}, "grade"),  # not in the enum
+        ({**SUBMISSION, "employee_id": 101}, "employee_id"),  # wrong type
+        ({**SUBMISSION, "submitted_on": "10/11/2026"}, "submitted_on"),  # not a date
+        ({**SUBMISSION, "claim_id": "CLM-0001"}, "body"),  # client may not send IDs
+        ({**SUBMISSION, "bills": [{"filename": "a.txt"}]}, "bills/0"),  # no text
+        ({**SUBMISSION, "bills": [{"filename": "a.txt", "raw_text": "x", "pdf_base64": "eA=="}]}, "bills/0"),  # both
+        ({**SUBMISSION, "bills": [{"filename": "a.pdf", "pdf_base64": "%%%"}]}, "bills/0/pdf_base64"),  # bad base64
+        (
+            {**SUBMISSION, "bills": [{"filename": "a.pdf", "pdf_base64": base64.b64encode(b"just text").decode()}]},
+            "bills/0/pdf_base64",
+        ),  # not a PDF
+    ],
+)
 def test_bad_input_is_422_with_clear_detail(client, body, loc):
     r = submit(client, body)
     assert r.status_code == 422
     out = r.json()
     assert out["error"] == "validation_error"
     assert any(p["loc"] == loc for p in out["detail"]), out["detail"]
-    assert storage.get_db().conn.claims == []                       # nothing stored
+    assert storage.get_db().conn.claims == []  # nothing stored
 
 
 def test_body_that_is_not_json_is_422(client):
@@ -177,6 +188,7 @@ def test_unexpected_error_is_500_json_without_traceback(client, monkeypatch):
 
 # --------------------------------------------------------------------------- employees + docs
 
+
 def test_employee_claims(client):
     claim_id = submit(client, SUBMISSION).json()["claim_id"]
     r = client.get("/employees/EMP-0101/claims", params={"start": "2026-11-01", "end": "2026-11-30"})
@@ -184,12 +196,15 @@ def test_employee_claims(client):
     assert client.get("/employees/EMP-0101/claims", params={"start": "2026-12-01", "end": "2026-12-31"}).json() == []
 
 
-@pytest.mark.parametrize("path, params", [
-    ("/employees/BAD/claims", {"start": "2026-11-01", "end": "2026-11-30"}),
-    ("/employees/EMP-0101/claims", {"start": "2026-11-30", "end": "2026-11-01"}),
-    ("/employees/EMP-0101/claims", {"start": "yesterday", "end": "2026-11-01"}),
-    ("/employees/EMP-0101/claims", {"start": "2026-11-01"}),
-])
+@pytest.mark.parametrize(
+    "path, params",
+    [
+        ("/employees/BAD/claims", {"start": "2026-11-01", "end": "2026-11-30"}),
+        ("/employees/EMP-0101/claims", {"start": "2026-11-30", "end": "2026-11-01"}),
+        ("/employees/EMP-0101/claims", {"start": "yesterday", "end": "2026-11-01"}),
+        ("/employees/EMP-0101/claims", {"start": "2026-11-01"}),
+    ],
+)
 def test_employee_claims_bad_params_are_422(client, path, params):
     r = client.get(path, params=params)
     assert r.status_code == 422 and r.json()["error"] == "validation_error"

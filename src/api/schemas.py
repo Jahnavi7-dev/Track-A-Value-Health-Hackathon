@@ -18,7 +18,7 @@ class HealthOut(BaseModel):
 
 
 class VersionOut(BaseModel):
-    commit_sha: str = Field(description="GIT_SHA env, else `git rev-parse --short HEAD`, else \"unknown\"")
+    commit_sha: str = Field(description='GIT_SHA env, else `git rev-parse --short HEAD`, else "unknown"')
     model_version: str = Field(description='e.g. "rules-v1+gemini-3.5-flash-lite" or "rules-v1+regex"')
 
 
@@ -30,11 +30,22 @@ class ClaimCreated(BaseModel):
 class DecisionOut(BaseModel):
     """contracts/decision.schema.json"""
 
-    model_config = ConfigDict(json_schema_extra={"examples": [{
-        "claim_id": "CLM-0001", "decision": "APPROVE", "rule_id": "R0",
-        "reason": "All 13 rules passed for 1 bill, total Rs 567 (R0).", "bill_id": None,
-        "all_rule_hits": [], "model_version": "rules-v1+regex", "decided_at": "2026-12-15T10:00:00+00:00",
-    }]})
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "claim_id": "CLM-0001",
+                    "decision": "APPROVE",
+                    "rule_id": "R0",
+                    "reason": "All 13 rules passed for 1 bill, total Rs 567 (R0).",
+                    "bill_id": None,
+                    "all_rule_hits": [],
+                    "model_version": "rules-v1+regex",
+                    "decided_at": "2026-12-15T10:00:00+00:00",
+                }
+            ]
+        }
+    )
 
     claim_id: str
     decision: Literal["APPROVE", "REJECT", "NEEDS_INFO"]
