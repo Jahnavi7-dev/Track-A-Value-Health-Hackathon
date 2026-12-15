@@ -11,10 +11,10 @@
 ## 3 places the agent was wrong and how we caught it
 
 ### 1. (Member 1) <short title>
-- **What we asked:**
-- **What the agent did wrong:**
-- **How we caught it:** (test failed / query plan showed Seq Scan / numbers didn't add up / review…)
-- **Fix:**
+- **What we asked:**Create a PostgreSQL sequence to generate unique bill IDs for newly inserted bills.
+- **What the agent did wrong:**The sequence started at 1 even though the database already contained bill IDs up to BILL-00108. This could cause duplicate ID generation.
+- **How we caught it:**We checked the sequence value against the maximum bill ID in the bills table. The sequence was at 3 while existing records went up to 108.
+- **Fix:**We used PostgreSQL setval() to synchronize the sequence with the maximum existing bill ID. We then tested ID generation and confirmed that new IDs started after the existing records.
 
 ### 2. (Member 2) LLM extraction silently fell back to regex
 - **What we asked:** Build an LLM extractor that reads the provider, model and key from configuration, with a regex fallback.
