@@ -31,3 +31,4 @@
 - **Fuzzing is bounded:** the default run generates 60 cases per endpoint (`make fuzz`: 500).
   It finds crashes and contract violations, not business-logic errors; those are covered by
   the rule tests and the end-to-end contract test.
+- **R14 on hotel bills:** the weekend check uses the bill date, which on hotel bills is the check-out date. A Friday–Sunday stay that checks out on Monday does not trigger R14.

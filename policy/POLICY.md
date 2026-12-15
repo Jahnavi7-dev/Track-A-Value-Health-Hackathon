@@ -70,4 +70,4 @@ These three rules were added to version 1.0 at the start of the build. Existing 
 
 **R15. Claims in INR only.** Every bill must be in Indian rupees (INR); all limits in this policy are in INR. If any bill is in another currency, the claim is **NEEDS_INFO** until it is resubmitted in INR.
 
-**R16. Hotel nights within the trip.** The number of hotel nights on a bill cannot exceed the number of nights in the trip (travel end date minus travel start date). Extra nights are **REJECTED**.
+**R16. Hotel nights within the trip.** The number of hotel nights on a bill cannot exceed the nights in the trip (travel end date minus travel start date) plus one, matching the one-day tolerance of R3 (for example, arriving the evening before). A same-day trip therefore allows one night. Nights beyond that are **REJECTED**.

@@ -255,7 +255,9 @@ Rule details fixed for code and tests:
 - **R11:** rank SL < 3A < 2A < 1A; CC = 3A, EC = 2A. G1 max 3A; G2/G3 max 2A. Any `prior_approval_id` allows any class.
 - **R14:** weekend = Saturday or Sunday of `bill_date`. Fires if any such bill exists and `manager_note` is null or blank. A bill with no date fires R2 instead.
 - **R15:** `currency` null or missing = INR. Fires if any bill's currency is not `INR`.
-- **R16:** trip nights = `travel_end − travel_start` in days. Fires if a hotel bill's `nights` > trip nights. `nights` null does not fire (R2/R10 handle unreadable hotel bills).
+- **R16:** allowed nights = (`travel_end − travel_start` in days) + 1, matching R3's ±1-day tolerance; a same-day trip allows 1 night. Fires if a hotel bill's `nights` > allowed nights. `nights` null does not fire (R2/R10 handle unreadable hotel bills).
+- **R14 for hotels** uses `bill_date`, which on hotel bills is the check-out date (known limitation, see docs/limitations.md).
+- **R15 outranks R5:** a duplicate bill in a foreign currency gets NEEDS_INFO, not REJECT, because an amount we can't judge in INR is treated as unreadable.
 
 **Schema change (v1.1, the kickoff data-layer change):** `claims.manager_note` and `bills.currency` are added as nullable/defaulted columns, so existing rows, queries and indexes keep working without a rewrite. No new index is needed: no query filters on these columns.
 

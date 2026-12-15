@@ -61,7 +61,7 @@ The brief says 2–3 new rules are added at kickoff, and teams must update the p
 |---|---|---|---|
 | **R14** Weekend manager note | A bill dated Saturday or Sunday needs a `manager_note` on the claim form | NEEDS_INFO | Missing documents |
 | **R15** Claims in INR only | Every bill must be in INR, since all limits are in INR | NEEDS_INFO | Unreadable or missing data |
-| **R16** Hotel nights within the trip | Hotel nights on a bill ≤ nights in the trip (`travel_end − travel_start`) | REJECT | Rule violations |
+| **R16** Hotel nights within the trip | Hotel nights on a bill ≤ nights in the trip + 1 (`travel_end − travel_start + 1`, matching R3's one-day tolerance) | REJECT | Rule violations |
 
 These also give the brief's required **data-layer change**: two new columns, `claims.manager_note` (text, nullable) and `bills.currency` (text, default `'INR'`), added without rewriting existing tables, queries or indexes. Exact boundaries are in [`contracts/interfaces.md`](contracts/interfaces.md) §4.
 
