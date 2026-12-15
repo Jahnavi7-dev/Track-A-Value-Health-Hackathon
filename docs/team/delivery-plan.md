@@ -1,5 +1,7 @@
 # Delivery plan
 
+> **Planning document.** This is one of the team's planning documents, written before and during the build; the repository itself is described in the [README](../../README.md).
+
 Times follow the **official day schedule** ([`event-guide.md`](event-guide.md) §3). All three workstreams run in parallel from 10:15.
 
 **Hard dependencies:**

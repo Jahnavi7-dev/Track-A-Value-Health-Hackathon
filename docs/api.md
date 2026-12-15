@@ -1,8 +1,6 @@
 # API reference
 
-<!-- Owner: Member 3. Interactive OpenAPI docs are served at /docs. -->
-
-Base URL: `http://localhost:8000`
+Base URL: `http://localhost:8000`. Interactive OpenAPI docs are served at `/docs`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -14,7 +12,118 @@ Base URL: `http://localhost:8000`
 | GET | `/employees/{employee_id}/claims` | Claims by employee and date range |
 
 ## Examples
-<!-- Request and response for each endpoint. POST /claims body: contracts/samples/submission_example.json. -->
+Real responses from `make run` with `LLM_PROVIDER=none` and in-memory storage (no `DATABASE_URL`). The
+request body is [`contracts/samples/submission_example.json`](../contracts/samples/submission_example.json).
+Timestamps and IDs will differ on your machine.
+
+**Service status**
+```bash
+curl -s localhost:8000/health
+```
+```json
+{"status": "ok", "db": "not_configured", "storage": "memory"}
+```
+After `make setup` the claims are stored in PostgreSQL, and this reads `{"status": "ok", "db": "ok", "storage": "postgres"}`.
+
+```bash
+curl -s localhost:8000/version
+```
+```json
+{"commit_sha": "64c7f83", "model_version": "rules-v2+regex"}
+```
+
+**Submit a claim** (201): the server assigns the IDs, extracts the bills and stores the claim.
+```bash
+curl -s -X POST localhost:8000/claims -H 'Content-Type: application/json' \
+     -d @contracts/samples/submission_example.json
+```
+```json
+{"claim_id": "CLM-0001", "bill_ids": ["BILL-00001"]}
+```
+
+**Decide it**: the decision and its audit row are stored together.
+```bash
+curl -s -X POST localhost:8000/claims/CLM-0001/decide
+```
+```json
+{
+  "claim_id": "CLM-0001",
+  "decision": "APPROVE",
+  "rule_id": "R0",
+  "reason": "All 16 rules passed for 1 bill, total Rs 567 (R0).",
+  "bill_id": null,
+  "all_rule_hits": [],
+  "model_version": "rules-v2+regex",
+  "decided_at": "2026-12-15T11:00:49+00:00"
+}
+```
+
+A rejection names the bill and gives the numbers. Here the contract sample CLM-9002 is submitted as two
+plain-text bills (a ₹640 dinner and a ₹310 breakfast on the same day):
+```json
+{
+  "claim_id": "CLM-0001",
+  "decision": "REJECT",
+  "rule_id": "R6",
+  "reason": "Meal total on 2026-11-05 is Rs 950, above the Rs 800/day cap (R6).",
+  "bill_id": "BILL-00001",
+  "all_rule_hits": ["R6"],
+  "model_version": "rules-v2+regex",
+  "decided_at": "2026-12-15T11:00:58+00:00"
+}
+```
+
+**Read the claim and its latest decision**
+```bash
+curl -s localhost:8000/claims/CLM-0001
+```
+```json
+{
+  "claim": {
+    "claim_id": "CLM-0001",
+    "employee_id": "EMP-0101",
+    "grade": "G1",
+    "trip_purpose": "Client visit, Bengaluru",
+    "travel_start": "2026-11-02",
+    "travel_end": "2026-11-04",
+    "submitted_on": "2026-11-10",
+    "prior_approval_id": null,
+    "manager_note": null,
+    "bills": [
+      {
+        "bill_id": "BILL-00001",
+        "source_file": "lunch_receipt.txt",
+        "raw_text": "Saravana Bhavan\nBill No: SB-4471\nDate: 03/11/2026 13:20\nMeals x2  540.00\nGST 5%  27.00\nTOTAL  567.00\nGSTIN 29ABCDE1234F1Z5",
+        "extracted": {
+          "vendor": "Saravana Bhavan", "bill_number": "SB-4471", "bill_date": "2026-11-03",
+          "bill_time": "13:20", "amount": 567.0, "amount_ambiguous": false, "category": "meal",
+          "gst_number": "29ABCDE1234F1Z5", "nights": null, "train_class": null,
+          "cab_route_tag": null, "has_alcohol": false, "currency": null
+        },
+        "is_duplicate": false,
+        "duplicate_of": null
+      }
+    ]
+  },
+  "decision": {"claim_id": "CLM-0001", "decision": "APPROVE", "rule_id": "R0", "...": "as above"}
+}
+```
+
+**An employee's claims in a date range**
+```bash
+curl -s 'localhost:8000/employees/EMP-0101/claims?start=2026-11-01&end=2026-11-30'
+```
+```json
+[{"source": "claim", "claim_id": "CLM-0001", "submitted_on": "2026-11-10", "bill_dates": ["2026-11-03"], "amount": 567.0}]
+```
+
+**Errors**: a body that breaks the contract (422) and an unknown claim (404).
+```json
+{"error": "validation_error", "detail": [{"loc": "grade", "message": "'G9' is not one of ['G1', 'G2', 'G3', None]"}]}
+```
+```json
+{"error": "not_found", "detail": "Claim CLM-0999 not found"}
+```
 
 ## Errors
 | Status | When |
@@ -58,7 +167,7 @@ the engine, has that request's `request_id`, so one request can be traced end to
 curl -s -X POST localhost:8000/claims/CLM-0001/decide -H 'X-Request-ID: check-1'
 # server log:
 # {"level": "INFO", "logger": "src.api.services", "event": "decision", "request_id": "check-1",
-#  "claim_id": "CLM-0001", "decision": "APPROVE", "rule_id": "R0", "model_version": "rules-v1+regex", ...}
+#  "claim_id": "CLM-0001", "decision": "APPROVE", "rule_id": "R0", "model_version": "rules-v2+regex", ...}
 # {"level": "INFO", "logger": "src.api.access", "event": "request", "request_id": "check-1",
 #  "method": "POST", "path": "/claims/CLM-0001/decide", "status": 200, "latency_ms": 1.5}
 ```

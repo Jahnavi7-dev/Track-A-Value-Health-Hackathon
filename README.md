@@ -1,261 +1,217 @@
 # Expense Claim Checker
 
-**ValueHealth AI · AI/ML Intern Hiring Hackathon · Track A (LLM / RAG)**
+[![CI](https://github.com/Jahnavi7-dev/Track-A-Value-Health-Hackathon/actions/workflows/ci.yml/badge.svg)](https://github.com/Jahnavi7-dev/Track-A-Value-Health-Hackathon/actions/workflows/ci.yml)
+![Track A](https://img.shields.io/badge/ValueHealth%20hackathon-Track%20A%20%28LLM%20%2F%20RAG%29-6f42c1)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.162-009688)
 
-Automated review of employee expense claims. The system reads bills (meals, cabs, hotels, train travel), checks each claim against a numbered reimbursement policy, and returns **APPROVE**, **REJECT** or **NEEDS_INFO**, citing the rule relied on and a one-line reason. Every decision is stored with an audit record.
+Reviews employee expense claims automatically. The system reads each bill (meals, cabs, hotels, train
+travel), checks the claim against a numbered reimbursement policy, and returns **APPROVE**, **REJECT** or
+**NEEDS_INFO**, together with the one rule it relied on and a one-line reason. Every decision is stored with
+an audit record. **The LLM extracts; the code decides.**
 
 | | |
 |---|---|
-| **Deployed URL** | _not deployed_ <!-- replace with live URL if deployed --> |
-| **Metric** | Decision accuracy on our sealed test set (34 claims), next to a baseline and an "always APPROVE" line, on dev and test. **Result: 100% (34/34) on test, baseline 88.2%** ([Results](#results)) |
-| **Data version** | **T**: we generated the data (114 synthetic claims, 80 dev / 34 sealed test, 50K-row history) and wrote the policy; see [DATA.md](DATA.md) and [`contracts/interfaces.md`](contracts/interfaces.md) §0 |
-| **Stack** | Python 3.10+ · PostgreSQL 16 · FastAPI · LLM-based extraction with regex fallback (regex only by default) |
-| **Team** | Member 1 (`krishna-veni28`) · Member 2 (`Jahnavi7-dev`) · Member 3 (`vijay-sb`) (see [Team and ownership](#team-and-ownership)) |
+| **Deployed URL** | Not deployed. A Render Blueprint is ready ([`render.yaml`](render.yaml), [runbook](docs/runbook.md#deploy)) |
+| **Metric** | Decision accuracy on our sealed test set (34 claims), next to a baseline and an "always APPROVE" line |
+| **Results** | Test **100.0% (34/34)** vs baseline 88.2% · Dev **100.0% (80/80)** vs baseline 93.8% ([details](#results)) |
+| **Stack** | Python 3.10+ · PostgreSQL 16 · FastAPI · regex extraction by default, optional LLM (Gemini, Groq, Ollama) |
 
----
+## Architecture
 
-## Contents
-1. [Approach](#approach)
-2. [How to run](#how-to-run)
-3. [Results](#results)
-4. [Schema and index rationale](#schema-and-index-rationale)
-5. [Known limitations](#known-limitations)
-6. [Repository layout](#repository-layout)
-7. [Documentation](#documentation)
-8. [Team and ownership](#team-and-ownership)
-
----
-
-## Approach
-
-**Design principle: the LLM extracts, the code decides.**
-
-```
-bill (.txt / .pdf; PDFs via the API are turned into text first)
-   │
-   ▼
-Extraction ── LLM → JSON (schema-validated, cached)
-   │          └─ fallback: regex extractor (default: LLM_PROVIDER=none)
-   ▼
-PostgreSQL ── claims · bills · claims_history (50K rows)
-   │          duplicates flagged at insert (is_duplicate) by a partial unique index
-   ▼
-Rule engine ─ one function per policy rule (rule IDs of the policy in use), read-only
-   │          cross-claim daily meal cap evaluated in SQL
-   ▼
-Decision (rule ID + one-line reason) + audit record, saved by the caller in one transaction
-   │
-   ▼
-REST API (FastAPI)
+```mermaid
+flowchart LR
+    subgraph online["Online: the API"]
+        API["FastAPI: /claims, /decide, /health, /version, /docs, /ui"]
+        BILL["Bill (.txt or .pdf)"]
+        EXT["Extraction: LLM with regex fallback, cache, rate limiter"]
+        PG[("PostgreSQL: claims, bills")]
+        HIST[("claims_history: 50K rows")]
+        SQL["SQL cross-claim checks: meal-cap aggregate, duplicate partial unique index"]
+        ENG["Rule engine: R1 to R16, fixed precedence"]
+        AUD["Decision + audit_log, one transaction"]
+        API --> BILL --> EXT --> PG --> ENG
+        HIST --> SQL
+        PG --> SQL --> ENG
+        ENG --> AUD --> PG
+        AUD --> API
+    end
+    subgraph offline["Offline: data and evaluation"]
+        GEN["scripts/generate_claims"]
+        SPLIT["split: dev and sealed test"]
+        LOAD["extract_all + load"]
+        EVAL["evaluate: dev, then test once"]
+        PRED["predictions/test_predictions.csv"]
+        GEN --> SPLIT --> EVAL --> PRED
+        SPLIT --> LOAD
+    end
+    LOAD -- "claims" --> PG
+    LOAD -- "COPY 50K" --> HIST
 ```
 
-- **Level 1: Extract.** Vendor, date, time, amount, category and GST number are pulled from each bill's text into one JSON record per claim ([`contracts/claim.schema.json`](contracts/claim.schema.json)). Claims arrive through the API as [`contracts/claim_submission.schema.json`](contracts/claim_submission.schema.json).
-- **Level 2: Decide.** Each rule in [`policy/POLICY.md`](policy/POLICY.md) is a deterministic check. The policy is ours (R0–R16) under Version T, and the organisers' policy with their rule numbering under Version O. When several rules fire, a fixed precedence order selects the cited rule: missing data → duplicate → rule violations → missing documents → approve ([`contracts/interfaces.md`](contracts/interfaces.md) §4). The daily meal cap is a SQL aggregate over this claim, the employee's earlier claims and history. Duplicate bills are caught by a partial unique index and stored with `is_duplicate = true`, so R5 rejects them without a crash.
-- **Level 3: Ship.** Evaluated on the dev set against a baseline (Version T: also on our sealed test set). Predictions for the test set are committed (Version O: the set released at 17:00, in the organisers' template format). Wrapped in a documented, tested API.
+## How it works
+- **The LLM extracts.** Each bill's text becomes one JSON record ([`claim.schema.json`](contracts/claim.schema.json)):
+  vendor, date, time, amount, category, GSTIN, currency and so on. The regex extractor is the default and
+  needs no key. An LLM can be switched on; its answer is schema-validated and cached, and a failed or
+  invalid call falls back to regex for that bill.
+- **The rules decide.** Each policy rule is a small deterministic Python function with unit tests. When
+  several fire, a fixed precedence picks the one cited: missing data → duplicate → rule violation →
+  missing document → approve (R0).
+- **Cross-claim rules run in SQL.** The daily meal cap is one SQL aggregate over this claim, the
+  employee's earlier claims and the 50K history. Duplicate bills are caught by a partial unique index and
+  stored with `is_duplicate = true`, so R5 rejects them without a crash.
+- **Decision and audit are written together.** `decide()` only reads. The API (or `make decide`) stores the
+  decision and its audit row (rule hits, input hash, actor) in one transaction.
 
-### Policy additions (v1.1)
-
-The brief says 2–3 new rules are added at kickoff, and teams must update the policy, write claims that exercise them, and re-evaluate. No rules were announced to our team, so we added three ourselves to [`policy/POLICY.md`](policy/POLICY.md) (Section H), without renumbering existing rules:
-
-| Rule | What it checks | Decision | Precedence category |
-|---|---|---|---|
-| **R14** Weekend manager note | A bill dated Saturday or Sunday needs a `manager_note` on the claim form | NEEDS_INFO | Missing documents |
-| **R15** Claims in INR only | Every bill must be in INR, since all limits are in INR | NEEDS_INFO | Unreadable or missing data |
-| **R16** Hotel nights within the trip | Hotel nights on a bill ≤ nights in the trip + 1 (`travel_end − travel_start + 1`, matching R3's one-day tolerance) | REJECT | Rule violations |
-
-These also give the brief's required **data-layer change**: two new columns, `claims.manager_note` (text, nullable) and `bills.currency` (text, default `'INR'`), added without rewriting existing tables, queries or indexes. Exact boundaries are in [`contracts/interfaces.md`](contracts/interfaces.md) §4.
-
-Why this split: deterministic rules give correct rule citations, can be unit-tested, and are explainable to a finance reviewer. The LLM is used only where it adds value, reading unstructured bills.
-
-**Extraction in detail.** `extract_bill(raw_text)` returns the `extracted` block of
-[`claim.schema.json`](contracts/claim.schema.json). With an LLM provider (Gemini, Groq or Ollama) the model
-is asked for that JSON only. The answer is validated against the schema, cached by the bill's hash, and
-replaced by the regex result for that bill if the call fails or the JSON is invalid (logged as
-`extraction_fallback`). The regex extractor is the default and needs no key. The **baseline** is the regex
-extractor plus single-bill rules only: no SQL, so no duplicate check (R5) and no daily meal cap (R6).
-
----
-
-## How to run
-
-**Requirements:** Python 3.10+, Git, `make`; Docker for the database. No LLM key needed.
+## Quick start
+Needs Python 3.10+, Git, `make` and Docker (for PostgreSQL). No LLM key: `.env.example` sets
+`LLM_PROVIDER=none`.
 
 ```bash
 git clone https://github.com/Jahnavi7-dev/Track-A-Value-Health-Hackathon.git
 cd Track-A-Value-Health-Hackathon
-make doctor                   # checks Python 3.10+, git, Docker and free ports first
-make setup                    # .venv + pinned packages, .env from .env.example (LLM_PROVIDER=none),
-                              # Postgres + schema, then the data for DATA_VERSION (see below), extract, load
-make run                      # API on http://localhost:8000  (OpenAPI docs at /docs)
-make test                     # all automated tests, incl. API contract tests and fuzzing
-make decide                   # decide every stored claim; decision + audit row per claim (actor='batch')
-make eval                     # accuracy on the dev set (read-only)
-make predict                  # test-set predictions file (read-only)
+make doctor   # checks Python 3.10+, git, Docker and free ports
+make setup    # .venv + pinned packages, .env, PostgreSQL (host port 5433), schema, data
+make run      # UI: http://localhost:8000/ui/   API docs: http://localhost:8000/docs
 ```
-If `python3` is older than 3.10: `make setup PYTHON=python3.10`. `make help` lists every target
-(`lint`, `fuzz`, `docker-build`, `docker-run`, `clean`, …). After `make setup` the API stores
-claims, decisions and audit rows in PostgreSQL (`/health` shows `"storage":"postgres"`). Without
-Docker the API still runs, keeping claims in memory, and logs why. Details and troubleshooting:
-[runbook](docs/runbook.md).
-
-**UI:** open <http://localhost:8000/> to submit claims and see decisions, or
-<http://localhost:8000/ui/?demo> to run all six contract samples on load (6/6 against `expected_decisions.csv`).
+In a second terminal:
+```bash
+make test     # every automated test
+make eval     # accuracy on the dev split (read-only)
+```
+- **Older default Python?** If `python3` is older than 3.10, run `make setup PYTHON=python3.10`.
+- **No Docker?** `make venv env && make run` starts the API with claims kept in memory.
+- **The UI** at `/ui/` submits claims and shows each decision; `/ui/?demo` runs the six contract samples
+  (6/6).
+- **More:** `make help` lists every target. The [runbook](docs/runbook.md) covers Docker, CI, deploy and
+  troubleshooting.
 
 ![The UI after running the six contract samples: 6/6 decisions match](docs/img/ui-demo.png)
 
-```bash
-curl -s localhost:8000/health        # {"status":"ok","db":...,"storage":...}
-curl -s localhost:8000/version       # {"commit_sha":"<short sha>","model_version":"rules-v2+regex"}
-curl -s -X POST localhost:8000/claims -H 'Content-Type: application/json' \
-     -d @contracts/samples/submission_example.json            # → {"claim_id":"CLM-0001","bill_ids":[...]}
-curl -s -X POST localhost:8000/claims/CLM-0001/decide          # → decision, rule_id, one-line reason
-```
-
-**Docker:** `make docker-build && make docker-run` (Python 3.10, non-root, `/version` shows the built commit).
-
-- **Version T:** generated claims, bills and labels are committed in `data/`; `make setup` loads them and only regenerates the 50K history (seeded).
-- **Version O:** the organisers' claims, bills, dev labels, history and (from 17:00) test set are committed as received in `data/provided/`; `make setup` imports and loads them.
-
-
----
-
 ## Results
+All numbers use regex extraction (`LLM_PROVIDER=none`), so they are deterministic and reproducible without
+a key. The sealed test set was run once, after all dev-set changes.
 
-Regex extraction (`LLM_PROVIDER=none`, the default), so every number is deterministic and reproducible
-without a key. Commands and full reports: [`docs/evaluation.md`](docs/evaluation.md).
+| System | Dev (n = 80): decision | Dev: rule citation | Test (n = 34): decision | Test: rule citation |
+|---|---|---|---|---|
+| Always APPROVE (sanity line) | 36.2% (29/80) | 36.2% (29/80) | 23.5% (8/34) | 23.5% (8/34) |
+| Baseline: regex + single-bill rules (no SQL) | 93.8% (75/80) | 88.8% (71/80) | 88.2% (30/34) | 85.3% (29/34) |
+| **Expense Claim Checker** | **100.0% (80/80)** | **100.0% (80/80)** | **100.0% (34/34)** | **100.0% (34/34)** |
 
-### Dev set (n = 80)
-| System | Decision accuracy | Rule-citation accuracy |
+- **The database layer is the difference.** Every baseline error is a duplicate (R5) or a daily meal cap
+  across claims (R6), and both need SQL: +11.8 points on test.
+- **The dev set was fixed, not the test set.** On dev the system started at 97.5% decision accuracy (78/80).
+  Three extraction and field-check fixes, each with tests, took it to 100%.
+- **Predictions:** [`predictions/test_predictions.csv`](predictions/test_predictions.csv) has
+  `claim_id,decision,rule_id`, one row per sealed test claim, written by `make predict`.
+
+> **Read 100% with care.** The bills come from our own generator in a few clean layouts, and we wrote both
+> the policy and the labels. The score shows the system agrees with our labelling on our formats, not that
+> it handles real bills. With 34 test claims, one claim is about 3 points. See
+> [evaluation](docs/evaluation.md) and [limitations](docs/limitations.md).
+
+## Policy
+[`policy/POLICY.md`](policy/POLICY.md), version 1.1. Every decision cites exactly one rule.
+
+| Rule | Checks | Decision |
 |---|---|---|
-| Always APPROVE (sanity line) | 36.2% (29/80) | 36.2% (29/80) |
-| Baseline (regex + single-bill rules, no SQL rules) | 93.8% (75/80) | 88.8% (71/80) |
-| **Expense Claim Checker** | **100.0% (80/80)** | **100.0% (80/80)** |
+| R0 | All rules passed | APPROVE |
+| R1 | Claim form complete: employee ID, grade, trip purpose, travel dates | NEEDS_INFO |
+| R2 | Bill readable: vendor, date, total (cabs: also the ride start time) | NEEDS_INFO |
+| R3 | Bill dated within the trip, ±1 day | REJECT |
+| R4 | Submitted within 30 days of the latest bill | REJECT |
+| R5 | No duplicate bill (same vendor, number, date, amount) | REJECT |
+| R6 | Meals at most ₹800 per employee per day, across claims and history | REJECT |
+| R7 | No alcohol | REJECT |
+| R8 | Cabs only at night (21:01–05:59) or to/from an airport or railway station | REJECT |
+| R9 | A single cab ride at most ₹1,500 | REJECT |
+| R10 | Hotel above ₹4,000 per night needs a prior approval ID | NEEDS_INFO |
+| R11 | Train class within the grade's entitlement | REJECT |
+| R12 | Hotel bill above ₹1,000 shows a GSTIN | NEEDS_INFO |
+| R13 | Total is clear (not several disagreeing totals) | NEEDS_INFO |
+| **R14** *(v1.1)* | A Saturday or Sunday bill needs a manager's note | NEEDS_INFO |
+| **R15** *(v1.1)* | Every bill in INR | NEEDS_INFO |
+| **R16** *(v1.1)* | Hotel nights at most the trip's nights + 1 | REJECT |
 
-### Test set
-**Version T: sealed test set (n = 34)**, run once, after all tuning.
+R14–R16 were added during the build without renumbering. They came with a data-layer change
+(`claims.manager_note`, `bills.currency`) made by a migration, with no rewrite of existing tables, queries
+or indexes. Exact boundaries are in [`contracts/interfaces.md`](contracts/interfaces.md) §4.
 
-| System | Decision accuracy | Rule-citation accuracy |
+## Data layer
+**Store:** PostgreSQL ([`db/schema.sql`](db/schema.sql)). Claims, bills and decisions are relational with
+foreign keys. The cross-claim rules are aggregates, which suit SQL, and duplicates are enforced by the
+database itself.
+
+| Table | Holds | Rows |
 |---|---|---|
-| Always APPROVE (sanity line) | 23.5% (8/34) | 23.5% (8/34) |
-| Baseline | 88.2% (30/34) | 85.3% (29/34) |
-| **Expense Claim Checker** | **100.0% (34/34)** | **100.0% (34/34)** |
+| `claims` | one claim form each | 114 |
+| `bills` | bill text, extracted fields, `is_duplicate` / `duplicate_of` | 122 |
+| `decisions` | decision, rule ID, reason, model version | one per decide call |
+| `audit_log` | rule hits, input hash, actor (`api` / `batch`) | one per decision |
+| `claims_history` | past claims, synthetic | 50,000 |
 
-- **What the baseline misses:** every one of its errors needs the database: R6, the daily meal cap across
-  claims (an SQL aggregate), and R5, duplicate bills (the partial unique index). That is **+11.8 points**
-  on test.
-- **On dev,** the system started at 97.5% decision and 92.5% rule-citation accuracy. Three extraction and
-  field-check fixes took it to 100%:
-  - `Alcohol: Yes` wasn't read.
-  - A cab bill with "Airport to Hotel" in its route was read as a hotel.
-  - Several disagreeing totals cited R2 instead of R13.
+Each index was measured with `EXPLAIN (ANALYZE, BUFFERS)`: dropped for "before", created for "after", on
+the loaded database. Plans are in [`db/plans/`](db/plans/).
 
-  Details are in [evaluation](docs/evaluation.md#iterations-on-the-dev-set).
-- **Read 100% with care:** the bills come from our own generator in a few clean layouts, and 34 claims make
-  one claim about 3 points. See [limitations](docs/limitations.md).
+| Query | Index | Plan before → after |
+|---|---|---|
+| Duplicate check against history (`find_duplicate_bill`) | `idx_history_duplicate` | Seq Scan **1.578 ms** → Index Scan **0.006 ms** |
+| Daily meal total, history part (`meal_total_for_day`) | `idx_history_employee_date_category` | Seq Scan **1.685 ms** → Index Scan **0.042 ms** |
+| Bills of a claim (`get_claim`) | `idx_bills_claim` | Seq Scan 0.010 ms → Bitmap Index Scan 0.007 ms |
+| Claims by employee and dates (`claims_by_employee`) | `idx_claims_employee_submitted` | Seq Scan → still Seq Scan (114 rows): **dropped** |
 
-**Predictions file:** [`predictions/test_predictions.csv`](predictions/test_predictions.csv), CSV with
-header `claim_id,decision,rule_id`, one row per sealed test claim (`R0` for every APPROVE), written by
-`make predict`.
-
-Full evaluation and error analysis: [`docs/evaluation.md`](docs/evaluation.md).
-
----
-
-## Schema and index rationale
-
-**Store:** PostgreSQL. Claims → bills → decisions are relational with foreign keys. Cross-claim rules are aggregates, which suit SQL. Duplicate bills are enforced by the database itself: a partial unique index on `(vendor, bill_number, bill_date, amount) WHERE is_duplicate = false`, with later copies stored as `is_duplicate = true` and `duplicate_of` set. Raw extraction output is kept as JSONB for flexibility without a second store.
-
-| Table | Purpose |
-|---|---|
-| `claims` | one row per claim form |
-| `bills` | one row per bill, FK to claims; raw text, extracted fields, `is_duplicate`, `duplicate_of` |
-| `decisions` | decision, rule ID, reason, model version |
-| `audit_log` | trace of every decision (rule hits, input hash, actor `api`/`batch`) |
-| `claims_history` | 50,000 past claims (Version T: synthetic; Version O: provided) |
-
-Measured with `EXPLAIN (ANALYZE, BUFFERS)` on the loaded database (114 claims, 122 bills, 50,000 history
-rows), each index dropped for "before" and created for "after":
-
-| Query (`src/db/queries.py`) | Index | Plan before → after | Verdict |
-|---|---|---|---|
-| Duplicate bill check, history part (`find_duplicate_bill`) | `idx_history_duplicate` (vendor, bill_number, claim_date, amount) | Seq Scan, 49,998 rows filtered, **1.578 ms** → Index Scan, **0.006 ms** | kept |
-| Daily meal total per employee (`meal_total_for_day`, history part) | `idx_history_employee_date_category` (employee_id, claim_date, category) | Seq Scan, **1.685 ms** → Index Scan, **0.042 ms** | kept |
-| Bills of a claim (`get_claim`; also in `meal_total_for_day`) | `idx_bills_claim` (claim_id) | Seq Scan 0.010 ms → Bitmap Index Scan 0.007 ms | kept: chosen by the planner; matters as `bills` grows |
-| Claims by employee and date range (`claims_by_employee`) | `idx_claims_employee_submitted` (employee_id, submitted_on) | Seq Scan → **still Seq Scan** (114 rows fit in one page) | **dropped**: no unused indexes |
-
-The whole `meal_total_for_day` query goes from **1.605 ms to 0.026 ms**. The partial unique index
-`ux_bills_dup` enforces duplicates rather than speeding up a query. The partitioning design for 50M history rows is in the
-[data model](docs/data_model.md#partitioning-design-50m-rows).
-
-Plans: [`db/plans/`](db/plans/). Full rationale: [`docs/data_model.md`](docs/data_model.md).
-
----
-
-## Known limitations
-
-See [`docs/limitations.md`](docs/limitations.md).
-
----
+The whole `meal_total_for_day` query goes from 1.605 ms to 0.026 ms. **Partitioning at 50M rows:** range
+by month on `claim_date`, demonstrated on a copy of the history with partition pruning
+([design](docs/data_model.md#partitioning-design-50m-rows)).
 
 ## Repository layout
-
 ```
-contracts/            shared data formats and interfaces (claim, claim submission, decision, DB functions)
-policy/POLICY.md      reimbursement policy with numbered rules (ours under T; the organisers' under O)
-data/                 claims, bills, labels (committed); provided/ (O: organisers' files as received);
-                      history (T), extracted, cache (gitignored)
-db/                   schema, indexes, migrations, query plans
-scripts/              T: generation, split, history · O: import_provided, check_data · both: extract_all, load, decide_all, predict
-Makefile              the only entry point: doctor, setup, run, test, lint, fuzz, decide, eval, predict, docker
-Dockerfile            API image (Python 3.10, non-root, GIT_SHA for /version)
-.github/workflows/    CI: lint, tests (3.10 + 3.12, Postgres), fresh-clone run, Docker image
+contracts/    data formats and interfaces every member codes against
+policy/       the reimbursement policy (R0–R16)
+data/         synthetic claims, bills and labels (committed); history and caches are recreated
+db/           schema, migrations, indexes, query plans, partitioning demo
+scripts/      generate, split, relabel, extract_all, load, decide_all, capture_plans
 src/
-  db/                 database access (parameterised queries)
-  extract/            LLM and regex extraction
-  rules/              one module per policy rule
-  engine/             decision engine
-  eval/               evaluation
-  api/                FastAPI application, request-ID middleware, JSON logging, storage adapter;
-                      ui/ the showcase page served at /ui/
-  config.py           the only module that reads environment variables
-tests/                automated tests (rules, extraction, engine, API smoke, contract, fuzz, docs drift)
-predictions/          test-set predictions (T: our format; O: the organisers' template)
-docs/                 architecture, data model, API, evaluation, runbook, limitations
-DATA.md               data generation and split (Version T only)
-AI_USAGE.md           AI tools used and where they were wrong
-CONTRIBUTING.md       branching, pull requests, merge order, file ownership
+  extract/    regex and LLM extraction
+  rules/      one module per rule
+  engine/     decide() with precedence; the baseline
+  eval/       evaluation against labels
+  db/         parameterised queries (PostgreSQL)
+  api/        FastAPI app, services, storage, UI at /ui/
+tests/        rules, extraction, engine, queries, API contract, fuzzing, docs drift
+predictions/  the sealed test set's predictions
+docs/         architecture, data model, API, evaluation, runbook, limitations
 ```
-
----
 
 ## Documentation
-
 | Document | Contents |
 |---|---|
 | [Architecture](docs/architecture.md) | components, data flow, design decisions |
-| [Data model](docs/data_model.md) | schema, constraints, index and partition rationale, query plans |
-| [API reference](docs/api.md) | endpoints, request/response examples, errors |
-| [Evaluation](docs/evaluation.md) | metric, baseline, results, error analysis |
-| [Runbook](docs/runbook.md) | setup, operation, troubleshooting |
+| [Data model](docs/data_model.md) | schema, constraints, duplicates, cross-claim SQL, indexes, partitioning |
+| [API reference](docs/api.md) | endpoints, request and response examples, errors, logs |
+| [Evaluation](docs/evaluation.md) | metric, baselines, results, error analysis, dev iterations |
+| [Runbook](docs/runbook.md) | setup, run, test, Docker, CI, deploy, troubleshooting |
 | [Known limitations](docs/limitations.md) | where the system fails and why |
-| [DATA.md](DATA.md) | data generation, fields, gaps, sealed split (Version T only; under O the provided data is described in the data model) |
-| [AI_USAGE.md](AI_USAGE.md) | AI tools used, three documented agent mistakes |
-
----
+| [DATA.md](DATA.md) | how the data was generated, relabelled and split |
+| [AI_USAGE.md](AI_USAGE.md) | AI tools used and where the agent was wrong |
+| [CONTRIBUTING.md](CONTRIBUTING.md) · [team plan](docs/team/) | branching, PRs and ownership; how we planned the day |
 
 ## Team and ownership
-
-| Member | Workstream | Built |
+| Member | Workstream owned | Built |
 |---|---|---|
-| Member 1 (`krishna-veni28`) | [Data & Database](docs/team/workstream-1-data-and-database.md) | policy, data (T: synthetic data + sealed split; O: loaders + data-quality check), schema, cross-claim SQL, indexes |
-| Member 2 (`Jahnavi7-dev`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | extraction, rule engine, baseline, batch extract/decide, evaluation, test predictions, rule tests; an early API draft |
-| Member 3 (`vijay-sb`) | [API & Production](docs/team/workstream-3-api-and-production.md) | API: app factory with routers, service layer and dependency injection, validated configuration, request-ID middleware and JSON logging, `/health` and `/version`, contract tests over HTTP, Schemathesis fuzzing, docs-drift test, Python 3.10 dependency fixes, Makefile, Dockerfile, CI, `docs/` (architecture, API, runbook, limitations), README assembly; the showcase UI; dev-set error fixes (three extraction and field-check causes, with tests), the one sealed test run and the predictions file |
+| Member 1 (`krishna-veni28`) | [Data & Database](docs/team/workstream-1-data-and-database.md) | The data layer the system runs on: a seeded synthetic claims generator (100 claims with scenario-based labels and messy cases such as missing fields, unclear or conflicting totals and duplicate bills); the sealed dev/test split; the 50,000-row history generator; the loader; `db/schema.sql` with its constraints and the partial unique index that catches duplicate bills; `src/db/queries.py`, including the cross-claim SQL (duplicate lookup, daily meal total); the first indexes; and `DATA.md` |
+| Member 2 (`Jahnavi7-dev`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | The policy and contracts; extraction (regex, and Gemini with regex fallback, a cache and rate limiting); the 16-rule engine with fixed precedence; the baseline; the evaluation harness; policy v1.1 (R14–R16) end to end; the v1.1 data-layer additions built on Member 1's generator and schema (migration, relabelling, v1.1 claims, history loading, before/after index plans); an early API draft; the final README and docs polish |
+| Member 3 (`vijay-sb`) | [API & Production](docs/team/workstream-3-api-and-production.md) | The API architecture (app factory, routers, services, dependency injection, config, request-ID logging), PostgreSQL storage, contract tests and fuzzing, the UI, Makefile, Dockerfile, CI; contract-conformant queries and `decide_all`; dev-set error fixes, the sealed test run and the predictions file; the data-model docs and partitioning design; the Render deploy setup |
 
-**API & Production timeline.** Member 3 planned this workstream and started building it first, on the
-`api` branch from 00:46 on 15 December: the project `CLAUDE.md` and plan, validated configuration,
-JSON logging, pinned requirements and the review tooling in `.claude/`. An early API draft from Member 2
-reached `main` at 11:48. Member 3 rebased onto it and, through PRs #1–#5, built the API as it stands:
-app factory, routers, service layer and dependency injection, request IDs, contract tests, fuzzing,
-Makefile, Docker image, CI and the `docs/` folder. The commit history shows each step.
+Work moved between workstreams during the day; each row lists what that member committed.
 
-Workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · Event guide: [docs/team/event-guide.md](docs/team/event-guide.md) · Delivery plan: [docs/team/delivery-plan.md](docs/team/delivery-plan.md) · Submission checklist: [docs/team/submission-checklist.md](docs/team/submission-checklist.md)
+## Known limitations
+- **Synthetic data:** our own generator, policy and labels. The 100% shows agreement with our labelling on
+  clean layouts, not robustness to real bills.
+- **Small test set:** 34 claims, one or two per rule for most rules.
+- **The LLM path isn't evaluated:** every reported number uses regex extraction.
+- **Regex extraction depends on layout:** an unusual label gives a missing field, so the claim becomes
+  NEEDS_INFO (R2) rather than a wrong approval.
+
+More, including API and production limits: [docs/limitations.md](docs/limitations.md).

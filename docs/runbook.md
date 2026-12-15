@@ -16,11 +16,11 @@ In order:
 1. `venv`: creates `.venv` and installs the pinned `requirements.txt` (it also works when
    `.venv` was created by `uv`, which has no pip).
 2. `env`: copies `.env.example` to `.env` if there is no `.env` (`LLM_PROVIDER=none`).
-3. `db`: `docker compose up -d db` and waits until the database is healthy.
+3. `db`: starts the database service from `docker-compose.yml` (`docker compose` or `docker-compose`,
+   whichever is installed) and waits until it is healthy.
 4. `schema`: applies `db/schema.sql`, then `db/migrations/*.sql` in order, then `db/indexes.sql`.
-5. `data`: for `DATA_VERSION=T`, `scripts/generate_history.py` (seeded); for `O`,
-   `scripts/import_provided.py`. Then `scripts/extract_all.py` and `scripts/load.py`.
-   Committed claims, bills and labels are loaded, never regenerated.
+5. `data`: `scripts/generate_history.py` (the seeded 50K history), then `scripts/extract_all.py` and
+   `scripts/load.py`. Committed claims, bills and labels are loaded, never regenerated.
 
 The database service name and its host port are read from `docker-compose.yml` and `.env`
 (`POSTGRES_PORT`, default 5433). If port 5433 is taken, set `POSTGRES_PORT` and the port in
@@ -30,8 +30,7 @@ The database service name and its host port are read from `docker-compose.yml` a
 the schema is loaded, claims, decisions and audit rows go to PostgreSQL (`"storage":"postgres"`).
 Otherwise it keeps them in memory, lost on restart, and logs a `storage_selected` warning with
 the reason. The choice is made once per process, so restart the API after `make setup`.
-`DATA_VERSION` is read from `.env`, or from `.env.example` on a fresh clone; an exported
-variable overrides both.
+We used our own generated data and sealed split (`DATA_VERSION=T`, the default in `.env.example`).
 
 ## Run
 ```bash
@@ -81,13 +80,12 @@ After changing the extraction prompt or `LLM_PROVIDER`, re-run extraction and lo
 
 ## Predict
 ```bash
-make predict    # writes predictions/test_predictions.csv (Version T)
+make predict    # writes predictions/test_predictions.csv
 ```
-Under Version T this runs `python -m src.eval.evaluate --split test --system main --confirm-final`: it
+This runs `python -m src.eval.evaluate --split test --system main --confirm-final`: it
 decides every claim in the sealed test split and writes one `claim_id,decision,rule_id` row per test claim.
 It also prints the test report, so **run it once, after all tuning**, and never change anything because of
-what it shows. The output is deterministic with `LLM_PROVIDER=none`. Under Version O the organisers'
-template needs `scripts/predict.py`, and the target says so if it's missing.
+what it shows. The output is deterministic with `LLM_PROVIDER=none`.
 
 ## Docker
 ```bash

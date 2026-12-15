@@ -1,6 +1,6 @@
 # Evaluation and error analysis
 
-<!-- Owner: Member 2. The sealed test set is evaluated once, after all merges, and never used for tuning. -->
+The sealed test set is evaluated once, after all merges, and never used for tuning.
 
 ## Metric
 Decision accuracy (APPROVE / REJECT / NEEDS_INFO) on the sealed test set, reported next to a baseline. Rule-citation accuracy (correct decision and correct rule) is reported alongside.
@@ -13,7 +13,7 @@ Regex extraction (`extract_bill_regex`) + single-bill rules only. The SQL rules 
 ## Predictions file
 `predictions/test_predictions.csv`: CSV with header `claim_id,decision,rule_id`, one row per claim in the sealed test set. `decision` is APPROVE, REJECT or NEEDS_INFO; `rule_id` is the cited rule (`R0` for every APPROVE). Same columns as `data/labels/*_labels.csv`.
 
-**Written by** `make predict` (under Version T it runs
+**Written by** `make predict` (it runs
 `python -m src.eval.evaluate --split test --system main --confirm-final`). The committed file has 34 rows,
 one for each claim in `data/labels/test_labels.csv`, with no repeats. Two runs give byte-identical files.
 

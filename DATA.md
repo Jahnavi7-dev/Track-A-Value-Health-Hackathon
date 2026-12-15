@@ -3,7 +3,7 @@
 
 ## 1. Source and Licence
 
-All datasets used in this project are synthetic and generated using Python scripts.
+All datasets used in this project are synthetic and generated using Python scripts. We used our own generated data and our own sealed dev/test split (Version T in the team plan; `DATA_VERSION=T`), not organiser-provided data.
 
 No real people, companies, employee records, or expense bills are used.
 
