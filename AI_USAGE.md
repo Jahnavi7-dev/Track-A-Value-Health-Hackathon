@@ -10,7 +10,7 @@
 
 ## 3 places the agent was wrong and how we caught it
 
-### 1. (Member 1) <short title>
+### 1. (Member 1)  Bill ID sequence started behind existing records
 - **What we asked:**Create a PostgreSQL sequence to generate unique bill IDs for newly inserted bills.
 - **What the agent did wrong:**The sequence started at 1 even though the database already contained bill IDs up to BILL-00108. This could cause duplicate ID generation.
 - **How we caught it:**We checked the sequence value against the maximum bill ID in the bills table. The sequence was at 3 while existing records went up to 108.
