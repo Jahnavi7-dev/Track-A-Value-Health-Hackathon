@@ -16,7 +16,12 @@ Python loops are fine HERE: this is the fake database. Rules never loop over cla
 from __future__ import annotations
 
 import copy
+import threading
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+_lock = threading.Lock()  # module-level (not on the connection, so connections stay deep-copyable)
+ACTORS = ("api", "batch")  # audit_log.actor CHECK constraint
 
 
 @dataclass
@@ -25,6 +30,10 @@ class FakeConnection:
 
     claims: list[dict] = field(default_factory=list)
     history: list[dict] = field(default_factory=list)  # history_id, employee_id, claim_date, vendor, bill_number, amount, category
+    decisions: list[dict] = field(default_factory=list)  # decisions rows (decision_id + decision.schema.json)
+    audit_log: list[dict] = field(default_factory=list)  # audit_id, decision_id, claim_id, rule_hits, input_hash, actor, created_at
+    next_claim_no: int = 1
+    next_bill_no: int = 1
 
 
 def get_connection(history: list[dict] | None = None) -> FakeConnection:
@@ -112,3 +121,68 @@ def get_claim(conn: FakeConnection, claim_id: str) -> dict | None:
 
 def list_claim_ids(conn: FakeConnection) -> list[str]:
     return [c["claim_id"] for c in sorted(conn.claims, key=_order)]
+
+
+def new_ids(conn: FakeConnection, n_bills: int) -> tuple[str, list[str]]:
+    """Next free claim_id and n bill_ids (Postgres: sequences). Skips IDs already stored."""
+    with _lock:
+        used_claims = {c["claim_id"] for c in conn.claims}
+        used_bills = {b.get("bill_id") for c in conn.claims for b in c.get("bills") or []}
+        while f"CLM-{conn.next_claim_no:04d}" in used_claims:
+            conn.next_claim_no += 1
+        claim_id = f"CLM-{conn.next_claim_no:04d}"
+        conn.next_claim_no += 1
+        if conn.next_claim_no == 9001:  # CLM-9001..9999 are reserved for the contract mocks
+            conn.next_claim_no = 10000
+        bill_ids = []
+        for _ in range(n_bills):
+            while f"BILL-{conn.next_bill_no:05d}" in used_bills:
+                conn.next_bill_no += 1
+            bill_ids.append(f"BILL-{conn.next_bill_no:05d}")
+            conn.next_bill_no += 1
+        return claim_id, bill_ids
+
+
+def save_decision(conn: FakeConnection, decision: dict, rule_hits: list[str], input_hash: str, actor: str) -> int:
+    """decisions row + audit_log row together (Postgres: one transaction). Returns decision_id."""
+    if actor not in ACTORS:
+        raise ValueError(f"actor must be one of {ACTORS}, got {actor!r}")
+    if not any(c["claim_id"] == decision.get("claim_id") for c in conn.claims):
+        raise ValueError(f"unknown claim_id {decision.get('claim_id')!r}")  # FK decisions.claim_id -> claims
+    with _lock:
+        decision_id = len(conn.decisions) + 1
+        conn.decisions.append({"decision_id": decision_id, **copy.deepcopy(decision)})
+        conn.audit_log.append({
+            "audit_id": len(conn.audit_log) + 1, "decision_id": decision_id, "claim_id": decision["claim_id"],
+            "rule_hits": list(rule_hits), "input_hash": input_hash, "actor": actor,
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        })
+        return decision_id
+
+
+def latest_decision(conn: FakeConnection, claim_id: str) -> dict | None:
+    rows = [d for d in conn.decisions if d.get("claim_id") == claim_id]
+    if not rows:
+        return None
+    row = copy.deepcopy(rows[-1])
+    row.pop("decision_id", None)  # decision.schema.json shape
+    return row
+
+
+def claims_by_employee(conn: FakeConnection, employee_id: str, start: str, end: str) -> list[dict]:
+    """Current claims with a bill dated in [start, end], plus claims_history rows in that range."""
+    out = []
+    for claim in sorted(conn.claims, key=_order):
+        if claim.get("employee_id") != employee_id:
+            continue
+        dates = [str((b.get("extracted") or {}).get("bill_date")) for b in claim.get("bills") or []
+                 if (b.get("extracted") or {}).get("bill_date")]
+        in_range = [d for d in dates if start <= d <= end]
+        if in_range:
+            out.append({"source": "claim", "claim_id": claim["claim_id"], "submitted_on": claim.get("submitted_on"),
+                        "bill_dates": sorted(in_range),
+                        "amount": sum(float((b.get("extracted") or {}).get("amount") or 0) for b in claim.get("bills") or [])})
+    for row in conn.history:
+        if row.get("employee_id") == employee_id and start <= str(row.get("claim_date")) <= end:
+            out.append({"source": "history", **row})
+    return out

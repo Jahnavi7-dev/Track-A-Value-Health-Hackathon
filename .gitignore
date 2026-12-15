@@ -15,6 +15,9 @@ data/cache/
 data/extracted/
 data/history*.csv
 
+# Evaluation reports (recreated by make eval / src.eval.evaluate)
+reports/
+
 # OS / editor
 .DS_Store
 .vscode/

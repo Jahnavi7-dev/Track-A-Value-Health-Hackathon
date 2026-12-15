@@ -1,6 +1,6 @@
 # Evaluation: split=samples, system=main
 
-- Claims: 6 · model_version: `rules-v1+gemini-3.5-flash-lite` · extraction: cached · run: 2026-12-14T19:58:37+00:00 · 0.0 s
+- Claims: 6 · model_version: `rules-v1+gemini-3.5-flash-lite` · extraction: cached · run: 2026-12-15T06:17:02+00:00 · 0.0 s
 
 ## Summary
 

@@ -42,12 +42,14 @@ class Settings:
     log_level: str
     llm_concurrency: int = DEFAULT_LLM_CONCURRENCY
     llm_rpm: int = DEFAULT_LLM_RPM
+    database_url: str = ""  # empty = no database configured
 
     def __repr__(self) -> str:  # never show the API key in logs or tracebacks
         return (
             f"Settings(llm_provider={self.llm_provider!r}, llm_model={self.llm_model!r}, "
             f"llm_api_key={'<set>' if self.llm_api_key else '<empty>'}, log_level={self.log_level!r}, "
-            f"llm_concurrency={self.llm_concurrency}, llm_rpm={self.llm_rpm})"
+            f"llm_concurrency={self.llm_concurrency}, llm_rpm={self.llm_rpm}, "
+            f"database_url={'<set>' if self.database_url else '<empty>'})"  # the URL holds a password
         )
 
 
@@ -68,6 +70,7 @@ def get_settings() -> Settings:
         log_level=os.environ.get("LOG_LEVEL", "INFO").strip().upper() or "INFO",
         llm_concurrency=concurrency,
         llm_rpm=rpm,
+        database_url=os.environ.get("DATABASE_URL", "").strip(),
     )
 
 
