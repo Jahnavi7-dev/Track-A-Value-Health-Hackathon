@@ -10,6 +10,9 @@ REQUIRED_FOR_CAB = ("bill_time",)
 def check(claim: dict, db) -> dict | None:
     for bill, ex in bills(claim):
         required = REQUIRED_FIELDS + (REQUIRED_FOR_CAB if ex.get("category") == "cab" else ())
+        # Several conflicting totals is an unclear total (R13), not an unreadable one.
+        if ex.get("amount_ambiguous") is True:
+            required = tuple(f for f in required if f != "amount")
         missing = [f for f in required if blank(ex.get(f))]
         if missing:
             return hit(RULE_ID, "NEEDS_INFO",
