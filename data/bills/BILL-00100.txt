@@ -1,0 +1,6 @@
+Vendor: Grand Hotel
+Bill Number: INV-72216
+Bill Date: 18 Nov 2026
+Service: Hotel accommodation
+Nights: 1
+Total Amount: Rs 1500

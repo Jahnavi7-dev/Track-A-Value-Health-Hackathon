@@ -1,0 +1,12 @@
+﻿                                                                        QUERY PLAN                                                                        
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Seq Scan on claims_history  (cost=0.00..1569.00 rows=7 width=58) (actual time=35.044..35.046 rows=0 loops=1)
+   Filter: ((claim_date >= '2025-01-01'::date) AND (claim_date <= '2025-12-31'::date) AND (employee_id = 'EMP-001'::text) AND (category = 'Meals'::text))
+   Rows Removed by Filter: 50000
+   Buffers: shared hit=569
+ Planning:
+   Buffers: shared hit=91 dirtied=1
+ Planning Time: 0.937 ms
+ Execution Time: 35.132 ms
+(8 rows)
+

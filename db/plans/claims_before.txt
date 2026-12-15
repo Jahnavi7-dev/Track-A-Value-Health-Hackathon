@@ -1,0 +1,11 @@
+﻿                                                               QUERY PLAN                                                               
+----------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using idx_claims_employee_submitted on claims  (cost=0.15..8.17 rows=1 width=172) (actual time=0.081..0.082 rows=0 loops=1)
+   Index Cond: ((employee_id = 'EMP-001'::text) AND (submitted_on >= '2025-01-01'::date) AND (submitted_on <= '2025-12-31'::date))
+   Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=98 read=2 dirtied=1
+ Planning Time: 2.765 ms
+ Execution Time: 0.133 ms
+(7 rows)
+

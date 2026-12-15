@@ -1,0 +1,20 @@
+﻿   table_name   |           conname           |                                                               definition                                                               
+----------------+-----------------------------+----------------------------------------------------------------------------------------------------------------------------------------
+ claims         | claims_check                | CHECK (((travel_start IS NULL) OR (travel_end IS NULL) OR (travel_end >= travel_start)))
+ claims         | claims_grade_check          | CHECK ((grade = ANY (ARRAY['G1'::text, 'G2'::text, 'G3'::text])))
+ bills          | bills_amount_check          | CHECK (((amount IS NULL) OR (amount >= (0)::numeric)))
+ bills          | bills_cab_route_tag_check   | CHECK (((cab_route_tag = ANY (ARRAY['airport'::text, 'railway_station'::text, 'other'::text])) OR (cab_route_tag IS NULL)))
+ bills          | bills_category_check        | CHECK (((category = ANY (ARRAY['meal'::text, 'cab'::text, 'hotel'::text, 'train'::text])) OR (category IS NULL)))
+ bills          | bills_check                 | CHECK (((NOT is_duplicate) OR (duplicate_of IS NOT NULL)))
+ bills          | bills_claim_id_fkey         | FOREIGN KEY (claim_id) REFERENCES claims(claim_id) ON DELETE CASCADE
+ bills          | bills_nights_check          | CHECK (((nights IS NULL) OR (nights >= 1)))
+ bills          | bills_train_class_check     | CHECK (((train_class = ANY (ARRAY['SL'::text, '3A'::text, '2A'::text, '1A'::text, 'CC'::text, 'EC'::text])) OR (train_class IS NULL)))
+ decisions      | decisions_bill_id_fkey      | FOREIGN KEY (bill_id) REFERENCES bills(bill_id)
+ decisions      | decisions_claim_id_fkey     | FOREIGN KEY (claim_id) REFERENCES claims(claim_id)
+ decisions      | decisions_decision_check    | CHECK ((decision = ANY (ARRAY['APPROVE'::text, 'REJECT'::text, 'NEEDS_INFO'::text])))
+ audit_log      | audit_log_actor_check       | CHECK ((actor = ANY (ARRAY['api'::text, 'batch'::text])))
+ audit_log      | audit_log_claim_id_fkey     | FOREIGN KEY (claim_id) REFERENCES claims(claim_id)
+ audit_log      | audit_log_decision_id_fkey  | FOREIGN KEY (decision_id) REFERENCES decisions(decision_id)
+ claims_history | claims_history_amount_check | CHECK ((amount >= (0)::numeric))
+(16 rows)
+

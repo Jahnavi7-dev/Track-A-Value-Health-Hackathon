@@ -1,0 +1,6 @@
+Vendor: Indian Rail Services
+Bill Number: INV-77889
+Bill Date: 02 Nov 2026
+Service: Train ticket
+Total Amount: Rs 2500
+Train Class: 1A

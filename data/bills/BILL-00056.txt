@@ -1,0 +1,5 @@
+Vendor: Fresh Meals
+Bill Number: INV-49651
+Bill Date: 11 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 626

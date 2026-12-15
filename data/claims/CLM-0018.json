@@ -1,0 +1,31 @@
+{
+    "claim_id": "CLM-0018",
+    "employee_id": "EMP-0382",
+    "grade": "G3",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-18",
+    "travel_end": "2026-11-20",
+    "submitted_on": "2026-11-24",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00018",
+            "source_file": "data/bills/BILL-00018.txt",
+            "raw_text": "Vendor: City Residency\nBill Number: INV-66155\nBill Date: 19 Nov 2026\nService: Hotel accommodation\nNights: 1\nTotal Amount: Rs 582\nGSTIN: 29ABCDE1234F1Z5\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}

@@ -1,0 +1,6 @@
+Vendor: Rail Ticket Center
+Bill Number: INV-30379
+Bill Date: 02 Nov 2026
+Service: Train ticket
+Total Amount: Rs 374
+Train Class: SL

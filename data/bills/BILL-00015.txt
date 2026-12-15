@@ -1,0 +1,6 @@
+Vendor: Indian Rail Services
+Bill Number: INV-37653
+Bill Date: 03 Nov 2026
+Service: Train ticket
+Total Amount: Rs 337
+Train Class: SL

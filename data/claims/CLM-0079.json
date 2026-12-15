@@ -1,0 +1,31 @@
+{
+    "claim_id": "CLM-0079",
+    "employee_id": "EMP-0320",
+    "grade": "G3",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-11",
+    "travel_end": "2026-11-13",
+    "submitted_on": "2026-11-17",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00087",
+            "source_file": "data/bills/BILL-00087.txt",
+            "raw_text": "Vendor: City Taxi\nBill Number: INV-76469\nBill Date: 12 Nov 2026\nService: Taxi ride\nTotal Amount: Rs 500\nRide Start Time: 14:30\nRoute: Office to Shopping Mall\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}

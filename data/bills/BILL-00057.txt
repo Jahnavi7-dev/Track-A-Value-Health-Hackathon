@@ -1,0 +1,5 @@
+Vendor: Fresh Meals
+Bill Number: INV-49240
+Bill Date: 22 Nov 2026
+Item: Restaurant food
+Total Amount: Rs 541

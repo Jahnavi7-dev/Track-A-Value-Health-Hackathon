@@ -1,0 +1,6 @@
+Vendor: Indian Rail Services
+Bill Number: INV-95990
+Bill Date: 14 Nov 2026
+Service: Train ticket
+Total Amount: Rs 2500
+Train Class: 1A

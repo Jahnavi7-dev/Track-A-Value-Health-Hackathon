@@ -1,0 +1,7 @@
+Vendor: Quick Cabs
+Bill Number: INV-92719
+Bill Date: 09 Nov 2026
+Service: Taxi ride
+Total Amount: Rs 203
+Ride Start Time: 23:30
+Route: Airport to Hotel

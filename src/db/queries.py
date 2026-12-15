@@ -1,0 +1,634 @@
+
+from psycopg import errors
+from psycopg.types.json import Jsonb
+
+
+# =====================================================
+# 1. GENERATE NEW BILL IDS
+# =====================================================
+
+def new_ids(conn, n_bills):
+    """Generate unique bill IDs."""
+
+    if n_bills <= 0:
+        return []
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT nextval('bill_id_seq')
+            FROM generate_series(1, %s)
+            """,
+            (n_bills,)
+        )
+
+        return [f"BILL-{row[0]:05d}" for row in cur.fetchall()]
+
+
+# =====================================================
+# 2. FIND DUPLICATE BILL
+# =====================================================
+
+def find_duplicate_bill(
+    conn, vendor, bill_number, bill_date, amount,
+    exclude_bill_id=None
+):
+    """
+    Search historical records and existing bills
+    using vendor, bill number, date and amount.
+    """
+
+    if (
+        vendor is None
+        or bill_number is None
+        or bill_date is None
+        or amount is None
+    ):
+        return None
+
+    with conn.cursor() as cur:
+
+        # Check historical records first.
+        cur.execute(
+            """
+            SELECT history_id
+            FROM claims_history
+            WHERE vendor = %s
+              AND bill_number = %s
+              AND claim_date = %s
+              AND amount = %s
+            ORDER BY history_id
+            LIMIT 1
+            """,
+            (vendor, bill_number, bill_date, amount)
+        )
+
+        result = cur.fetchone()
+
+        if result:
+            return f"HIST-{result[0]}"
+
+        # Check existing non-duplicate expense bills.
+        cur.execute(
+            """
+            SELECT bill_id
+            FROM bills
+            WHERE vendor = %s
+              AND bill_number = %s
+              AND bill_date = %s
+              AND amount = %s
+              AND is_duplicate = FALSE
+              AND (
+                  %s::TEXT IS NULL
+                  OR bill_id <> %s::TEXT
+              )
+            ORDER BY bill_id
+            LIMIT 1
+            """,
+            (
+                vendor,
+                bill_number,
+                bill_date,
+                amount,
+                exclude_bill_id,
+                exclude_bill_id
+            )
+        )
+
+        result = cur.fetchone()
+
+        return result[0] if result else None
+
+
+# =====================================================
+# 3. INSERT CLAIM AND BILLS
+# =====================================================
+
+def insert_claim(conn, claim):
+    """
+    Insert one claim and its bills.
+
+    Duplicate bills are stored and linked to their
+    original historical record or expense bill.
+
+    Each bill is handled using a separate savepoint.
+    """
+
+    with conn.cursor() as cur:
+
+        # Insert claim record.
+        cur.execute(
+            """
+            INSERT INTO claims (
+                claim_id,
+                employee_id,
+                grade,
+                trip_purpose,
+                travel_start,
+                travel_end,
+                submitted_on,
+                prior_approval_id
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                claim["claim_id"],
+                claim.get("employee_id"),
+                claim.get("grade"),
+                claim.get("trip_purpose"),
+                claim.get("travel_start"),
+                claim.get("travel_end"),
+                claim["submitted_on"],
+                claim.get("prior_approval_id")
+            )
+        )
+
+        # Process each bill independently.
+        for bill in claim.get("bills", []):
+
+            extracted = bill.get("extracted") or {}
+
+            vendor = extracted.get("vendor")
+            bill_number = extracted.get("bill_number")
+            bill_date = extracted.get("bill_date")
+            amount = extracted.get("amount")
+
+            bill_values = (
+                bill["bill_id"],
+                claim["claim_id"],
+                bill["source_file"],
+                bill["raw_text"],
+                vendor,
+                bill_number,
+                bill_date,
+                extracted.get("bill_time"),
+                amount,
+                extracted.get("category"),
+                extracted.get("gst_number"),
+                extracted.get("nights"),
+                extracted.get("train_class"),
+                extracted.get("cab_route_tag"),
+                extracted.get("has_alcohol"),
+                extracted.get("amount_ambiguous"),
+                Jsonb(extracted)
+            )
+
+            cur.execute("SAVEPOINT bill_insert")
+
+            try:
+
+                # Check history and existing bills.
+                duplicate_of = find_duplicate_bill(
+                    conn,
+                    vendor,
+                    bill_number,
+                    bill_date,
+                    amount,
+                    exclude_bill_id=bill["bill_id"]
+                )
+
+                if duplicate_of:
+
+                    # Store the duplicate instead of skipping it.
+                    cur.execute(
+                        """
+                        INSERT INTO bills (
+                            bill_id,
+                            claim_id,
+                            source_file,
+                            raw_text,
+                            vendor,
+                            bill_number,
+                            bill_date,
+                            bill_time,
+                            amount,
+                            category,
+                            gst_number,
+                            nights,
+                            train_class,
+                            cab_route_tag,
+                            has_alcohol,
+                            amount_ambiguous,
+                            is_duplicate,
+                            duplicate_of,
+                            raw_extracted
+                        )
+                        VALUES (
+                            %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s, %s, %s,
+                            TRUE, %s, %s
+                        )
+                        """,
+                        bill_values[:16] + (
+                            duplicate_of,
+                            bill_values[16]
+                        )
+                    )
+
+                else:
+
+                    # Insert as a normal bill.
+                    cur.execute(
+                        """
+                        INSERT INTO bills (
+                            bill_id,
+                            claim_id,
+                            source_file,
+                            raw_text,
+                            vendor,
+                            bill_number,
+                            bill_date,
+                            bill_time,
+                            amount,
+                            category,
+                            gst_number,
+                            nights,
+                            train_class,
+                            cab_route_tag,
+                            has_alcohol,
+                            amount_ambiguous,
+                            is_duplicate,
+                            duplicate_of,
+                            raw_extracted
+                        )
+                        VALUES (
+                            %s, %s, %s, %s, %s, %s, %s, %s,
+                            %s, %s, %s, %s, %s, %s, %s, %s,
+                            FALSE, NULL, %s
+                        )
+                        """,
+                        bill_values
+                    )
+
+                cur.execute("RELEASE SAVEPOINT bill_insert")
+
+            except errors.UniqueViolation as error:
+
+                # Recover only from the expected duplicate
+                # fingerprint index conflict.
+                cur.execute(
+                    "ROLLBACK TO SAVEPOINT bill_insert"
+                )
+
+                constraint_name = (
+                    error.diag.constraint_name
+                    if error.diag
+                    else None
+                )
+
+                if constraint_name != "ux_bills_dup":
+                    cur.execute(
+                        "RELEASE SAVEPOINT bill_insert"
+                    )
+                    raise
+
+                # Find the original non-duplicate bill.
+                cur.execute(
+                    """
+                    SELECT bill_id
+                    FROM bills
+                    WHERE vendor = %s
+                      AND bill_number = %s
+                      AND bill_date = %s
+                      AND amount = %s
+                      AND is_duplicate = FALSE
+                    ORDER BY bill_id
+                    LIMIT 1
+                    """,
+                    (
+                        vendor,
+                        bill_number,
+                        bill_date,
+                        amount
+                    )
+                )
+
+                original = cur.fetchone()
+
+                if original is None:
+                    cur.execute(
+                        "RELEASE SAVEPOINT bill_insert"
+                    )
+                    raise error
+
+                # Store the conflicting bill as a duplicate.
+                cur.execute(
+                    """
+                    INSERT INTO bills (
+                        bill_id,
+                        claim_id,
+                        source_file,
+                        raw_text,
+                        vendor,
+                        bill_number,
+                        bill_date,
+                        bill_time,
+                        amount,
+                        category,
+                        gst_number,
+                        nights,
+                        train_class,
+                        cab_route_tag,
+                        has_alcohol,
+                        amount_ambiguous,
+                        is_duplicate,
+                        duplicate_of,
+                        raw_extracted
+                    )
+                    VALUES (
+                        %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s,
+                        TRUE, %s, %s
+                    )
+                    """,
+                    bill_values[:16] + (
+                        original[0],
+                        bill_values[16]
+                    )
+                )
+
+                cur.execute(
+                    "RELEASE SAVEPOINT bill_insert"
+                )
+
+    return claim["claim_id"]
+
+
+# =====================================================
+# 4. CALCULATE DAILY MEAL TOTAL USING SQL
+# =====================================================
+
+def meal_total_for_day(conn, employee_id, day, claim_id):
+    """
+    Calculate daily meal spending.
+
+    Includes:
+    1. Current claim meal bills.
+    2. Earlier claims from the same employee.
+    3. Historical meal expenses.
+
+    Excludes duplicate expense bills and exact
+    duplicate historical records.
+    """
+
+    with conn.cursor() as cur:
+
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(total_amount), 0)
+            FROM (
+
+                -- Current claim
+                SELECT b.amount AS total_amount
+                FROM bills b
+                WHERE b.claim_id = %s
+                  AND b.bill_date = %s
+                  AND LOWER(b.category) = 'meal'
+                  AND b.is_duplicate = FALSE
+
+                UNION ALL
+
+                -- Earlier claims from the same employee
+                SELECT b.amount AS total_amount
+                FROM bills b
+                JOIN claims c
+                    ON c.claim_id = b.claim_id
+                JOIN claims current_claim
+                    ON current_claim.claim_id = %s
+                WHERE c.employee_id = %s
+                  AND b.bill_date = %s
+                  AND LOWER(b.category) = 'meal'
+                  AND b.is_duplicate = FALSE
+                  AND (c.submitted_on, c.claim_id)
+                      < (
+                          current_claim.submitted_on,
+                          current_claim.claim_id
+                      )
+
+                UNION ALL
+
+                -- Historical meal expenses.
+                -- DISTINCT ON prevents exact copies
+                -- from being counted more than once.
+                SELECT h.amount AS total_amount
+                FROM (
+                    SELECT DISTINCT ON (
+                        employee_id,
+                        claim_date,
+                        COALESCE(
+                            vendor,
+                            'HIST-' || history_id::TEXT
+                        ),
+                        COALESCE(
+                            bill_number,
+                            'HIST-' || history_id::TEXT
+                        ),
+                        amount,
+                        category
+                    )
+                        employee_id,
+                        claim_date,
+                        amount,
+                        category
+                    FROM claims_history
+                    WHERE employee_id = %s
+                      AND claim_date = %s
+                      AND LOWER(category) = 'meals'
+                    ORDER BY
+                        employee_id,
+                        claim_date,
+                        COALESCE(
+                            vendor,
+                            'HIST-' || history_id::TEXT
+                        ),
+                        COALESCE(
+                            bill_number,
+                            'HIST-' || history_id::TEXT
+                        ),
+                        amount,
+                        category,
+                        history_id
+                ) h
+
+            ) AS meal_records
+            """,
+            (
+                claim_id,
+                day,
+                claim_id,
+                employee_id,
+                day,
+                employee_id,
+                day
+            )
+        )
+
+        return cur.fetchone()[0]
+
+
+# =====================================================
+# 5. GET ONE CLAIM
+# =====================================================
+
+def get_claim(conn, claim_id):
+    """Fetch one claim and its bills."""
+
+    with conn.cursor() as cur:
+
+        cur.execute(
+            """
+            SELECT *
+            FROM claims
+            WHERE claim_id = %s
+            """,
+            (claim_id,)
+        )
+
+        claim = cur.fetchone()
+
+        if claim is None:
+            return None
+
+        cur.execute(
+            """
+            SELECT *
+            FROM bills
+            WHERE claim_id = %s
+            ORDER BY bill_id
+            """,
+            (claim_id,)
+        )
+
+        bills = cur.fetchall()
+
+        return {
+            "claim": claim,
+            "bills": bills
+        }
+
+
+# =====================================================
+# 6. GET LATEST DECISION
+# =====================================================
+
+def latest_decision(conn, claim_id):
+    """Get the latest decision for a claim."""
+
+    with conn.cursor() as cur:
+
+        cur.execute(
+            """
+            SELECT *
+            FROM decisions
+            WHERE claim_id = %s
+            ORDER BY decided_at DESC, decision_id DESC
+            LIMIT 1
+            """,
+            (claim_id,)
+        )
+
+        return cur.fetchone()
+
+
+# =====================================================
+# 7. LIST ALL CLAIM IDS
+# =====================================================
+
+def list_claim_ids(conn):
+    """Return all claim IDs."""
+
+    with conn.cursor() as cur:
+
+        cur.execute(
+            """
+            SELECT claim_id
+            FROM claims
+            ORDER BY claim_id
+            """
+        )
+
+        return [row[0] for row in cur.fetchall()]
+
+
+# =====================================================
+# 8. GET CLAIMS BY EMPLOYEE
+# =====================================================
+
+def claims_by_employee(conn, employee_id, start, end):
+    """Fetch employee claims within a submission date range."""
+
+    with conn.cursor() as cur:
+
+        cur.execute(
+            """
+            SELECT *
+            FROM claims
+            WHERE employee_id = %s
+              AND submitted_on BETWEEN %s AND %s
+            ORDER BY submitted_on, claim_id
+            """,
+            (employee_id, start, end)
+        )
+
+        return cur.fetchall()
+
+
+# =====================================================
+# 9. SAVE DECISION AND AUDIT RECORD
+# =====================================================
+
+def save_decision(conn, decision, rule_hits, input_hash, actor):
+    """
+    Save a decision and its audit record.
+
+    actor must be 'api' or 'batch'.
+    """
+
+    with conn.cursor() as cur:
+
+        cur.execute(
+            """
+            INSERT INTO decisions (
+                claim_id,
+                decision,
+                rule_id,
+                reason,
+                bill_id,
+                model_version
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING decision_id
+            """,
+            (
+                decision["claim_id"],
+                decision["decision"],
+                decision["rule_id"],
+                decision.get("reason"),
+                decision.get("bill_id"),
+                decision.get("model_version")
+            )
+        )
+
+        decision_id = cur.fetchone()[0]
+
+        cur.execute(
+            """
+            INSERT INTO audit_log (
+                decision_id,
+                claim_id,
+                rule_hits,
+                input_hash,
+                actor
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            (
+                decision_id,
+                decision["claim_id"],
+                Jsonb(rule_hits),
+                input_hash,
+                actor
+            )
+        )
+
+        return decision_id

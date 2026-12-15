@@ -1,0 +1,5 @@
+Vendor: Fresh Meals
+Bill Number: INV-20500
+Bill Date: 18 Nov 2026
+Item: Restaurant food
+Payment Method: Card

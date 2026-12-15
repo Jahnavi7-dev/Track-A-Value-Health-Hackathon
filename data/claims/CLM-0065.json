@@ -1,0 +1,50 @@
+{
+    "claim_id": "CLM-0065",
+    "employee_id": "EMP-0288",
+    "grade": "G1",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-01",
+    "travel_end": "2026-11-03",
+    "submitted_on": "2026-11-07",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00066",
+            "source_file": "data/bills/BILL-00066.txt",
+            "raw_text": "Vendor: Fresh Meals\nBill Number: INV-29536\nBill Date: 02 Nov 2026\nItem: Restaurant food\nTotal Amount: Rs 450\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        },
+        {
+            "bill_id": "BILL-00067",
+            "source_file": "data/bills/BILL-00067.txt",
+            "raw_text": "Vendor: Fresh Meals\nBill Number: INV-14722\nBill Date: 02 Nov 2026\nItem: Restaurant food\nTotal Amount: Rs 450\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}

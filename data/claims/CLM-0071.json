@@ -1,0 +1,50 @@
+{
+    "claim_id": "CLM-0071",
+    "employee_id": "EMP-0419",
+    "grade": "G2",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-15",
+    "travel_end": "2026-11-17",
+    "submitted_on": "2026-11-21",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00078",
+            "source_file": "data/bills/BILL-00078.txt",
+            "raw_text": "Vendor: Food Plaza\nBill Number: INV-39219\nBill Date: 16 Nov 2026\nItem: Restaurant food\nTotal Amount: Rs 450\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        },
+        {
+            "bill_id": "BILL-00079",
+            "source_file": "data/bills/BILL-00079.txt",
+            "raw_text": "Vendor: Food Plaza\nBill Number: INV-96511\nBill Date: 16 Nov 2026\nItem: Restaurant food\nTotal Amount: Rs 450\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}

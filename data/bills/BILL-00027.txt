@@ -1,0 +1,7 @@
+Vendor: Grand Hotel
+Bill Number: INV-24662
+Bill Date: 18 Nov 2026
+Service: Hotel accommodation
+Nights: 1
+Total Amount: Rs 450
+GSTIN: 29ABCDE1234F1Z5

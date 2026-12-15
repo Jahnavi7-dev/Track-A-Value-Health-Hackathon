@@ -1,0 +1,31 @@
+{
+    "claim_id": "CLM-0028",
+    "employee_id": "EMP-0476",
+    "grade": "G2",
+    "trip_purpose": "Business meeting",
+    "travel_start": "2026-11-12",
+    "travel_end": "2026-11-14",
+    "submitted_on": "2026-11-18",
+    "prior_approval_id": null,
+    "bills": [
+        {
+            "bill_id": "BILL-00028",
+            "source_file": "data/bills/BILL-00028.txt",
+            "raw_text": "Vendor: Quick Cabs\nBill Number: INV-84364\nBill Date: 13 Nov 2026\nService: Taxi ride\nTotal Amount: Rs 229\nRide Start Time: 23:30\nRoute: Airport to Hotel\n",
+            "extracted": {
+                "vendor": null,
+                "bill_number": null,
+                "bill_date": null,
+                "amount": null,
+                "category": null,
+                "gst_number": null,
+                "bill_time": null,
+                "amount_ambiguous": false,
+                "nights": null,
+                "train_class": null,
+                "cab_route_tag": null,
+                "has_alcohol": null
+            }
+        }
+    ]
+}
