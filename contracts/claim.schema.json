@@ -73,6 +73,13 @@
       ],
       "description": "Needed for hotel > 4000/night (R10) and 1AC train (R11)"
     },
+    "manager_note": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Manager's note explaining a weekend business expense; required when any bill is dated Saturday or Sunday (R14). Added v1.1."
+    },
     "bills": {
       "type": "array",
       "minItems": 1,
@@ -222,6 +229,14 @@
                   "null"
                 ],
                 "description": "null is treated as false by R7."
+              },
+              "currency": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Z]{3}$",
+                "description": "ISO 4217 code of the bill amount. null or missing means INR (the default); anything other than INR fires R15. Added v1.1."
               }
             }
           }

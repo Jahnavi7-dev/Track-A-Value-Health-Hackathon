@@ -13,6 +13,7 @@
     "travel_end":        { "type": ["string", "null"], "format": "date" },
     "submitted_on":      { "type": "string", "format": "date" },
     "prior_approval_id": { "type": ["string", "null"] },
+    "manager_note":      { "type": ["string", "null"], "description": "Required when any bill is dated Saturday or Sunday (R14)." },
     "bills": {
       "type": "array",
       "minItems": 1,
