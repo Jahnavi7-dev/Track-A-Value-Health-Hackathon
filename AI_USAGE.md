@@ -6,7 +6,7 @@
 | Member 1 | | |
 | Member 2 | Claude Code (VS Code extension), Claude (chat) | Extraction (regex + Gemini), rule engine, tests; planning and reviewing the agent's output |
 | Member 2 (Jahnavi), API contributions | Claude Code (VS Code extension), Claude (chat) | FastAPI service, smoke tests, Makefile, pinned requirements |
-| Member 3 | Claude Code (CLI) with a project `CLAUDE.md`, hooks (ruff after every edit; a commit guard that blocks secrets), a `contract-guardian` review subagent and a `fresh-clone-check` skill, all in `.claude/` | Config and logging, request-ID middleware, contract tests, fuzzing, Makefile, Dockerfile, CI, docs; reviewing every change against `contracts/` before each PR |
+| Member 3 | Claude Code (CLI) with a project `CLAUDE.md`, hooks (ruff after every edit; a commit guard that blocks secrets), a `contract-guardian` review subagent and a `fresh-clone-check` skill, all in `.claude/` | Planning the API & Production workstream and building it from the start (`api` branch, from 00:46 on 15 Dec): config and logging, request-ID middleware, the API's app factory, routers, service layer and dependency injection, contract tests, fuzzing, Makefile, Dockerfile, CI, docs; reviewing every change against `contracts/` before each PR |
 
 ## 3 places the agent was wrong and how we caught it
 

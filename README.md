@@ -50,8 +50,20 @@ REST API (FastAPI)
 ```
 
 - **Level 1: Extract.** Vendor, date, time, amount, category and GST number are pulled from each bill's text into one JSON record per claim ([`contracts/claim.schema.json`](contracts/claim.schema.json)). Claims arrive through the API as [`contracts/claim_submission.schema.json`](contracts/claim_submission.schema.json).
-- **Level 2: Decide.** Each rule in [`policy/POLICY.md`](policy/POLICY.md) is a deterministic check. The policy is ours (R0–R13) under Version T, and the organisers' policy with their rule numbering under Version O. When several rules fire, a fixed precedence order selects the cited rule: missing data → duplicate → rule violations → missing documents → approve ([`contracts/interfaces.md`](contracts/interfaces.md) §4). The daily meal cap is a SQL aggregate over this claim, the employee's earlier claims and history. Duplicate bills are caught by a partial unique index and stored with `is_duplicate = true`, so R5 rejects them without a crash.
+- **Level 2: Decide.** Each rule in [`policy/POLICY.md`](policy/POLICY.md) is a deterministic check. The policy is ours (R0–R16) under Version T, and the organisers' policy with their rule numbering under Version O. When several rules fire, a fixed precedence order selects the cited rule: missing data → duplicate → rule violations → missing documents → approve ([`contracts/interfaces.md`](contracts/interfaces.md) §4). The daily meal cap is a SQL aggregate over this claim, the employee's earlier claims and history. Duplicate bills are caught by a partial unique index and stored with `is_duplicate = true`, so R5 rejects them without a crash.
 - **Level 3: Ship.** Evaluated on the dev set against a baseline (Version T: also on our sealed test set). Predictions for the test set are committed (Version O: the set released at 17:00, in the organisers' template format). Wrapped in a documented, tested API.
+
+### Policy additions (v1.1)
+
+The brief says 2–3 new rules are added at kickoff, and teams must update the policy, write claims that exercise them, and re-evaluate. No rules were announced to our team, so we added three ourselves to [`policy/POLICY.md`](policy/POLICY.md) (Section H), without renumbering existing rules:
+
+| Rule | What it checks | Decision | Precedence category |
+|---|---|---|---|
+| **R14** Weekend manager note | A bill dated Saturday or Sunday needs a `manager_note` on the claim form | NEEDS_INFO | Missing documents |
+| **R15** Claims in INR only | Every bill must be in INR, since all limits are in INR | NEEDS_INFO | Unreadable or missing data |
+| **R16** Hotel nights within the trip | Hotel nights on a bill ≤ nights in the trip + 1 (`travel_end − travel_start + 1`, matching R3's one-day tolerance) | REJECT | Rule violations |
+
+These also give the brief's required **data-layer change**: two new columns, `claims.manager_note` (text, nullable) and `bills.currency` (text, default `'INR'`), added without rewriting existing tables, queries or indexes. Exact boundaries are in [`contracts/interfaces.md`](contracts/interfaces.md) §4.
 
 Why this split: deterministic rules give correct rule citations, can be unit-tested, and are explainable to a finance reviewer. The LLM is used only where it adds value, reading unstructured bills.
 
@@ -203,7 +215,14 @@ CONTRIBUTING.md       branching, pull requests, merge order, file ownership
 | Member | Workstream | Built |
 |---|---|---|
 | Member 1 (`@github`) | [Data & Database](docs/team/workstream-1-data-and-database.md) | policy, data (T: synthetic data + sealed split; O: loaders + data-quality check), schema, cross-claim SQL, indexes |
-| Member 2 (`@github`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | extraction, rule engine, baseline, batch extract/decide, evaluation, test predictions, rule tests |
-| Member 3 (`vijaysb0613`) | [API & Production](docs/team/workstream-3-api-and-production.md) | API, owned from PR #1 (first version by Member 2, Jahnavi): validated configuration, request-ID middleware and JSON logging, `/health` and `/version`, contract tests over HTTP, Schemathesis fuzzing, docs-drift test, Python 3.10 dependency fixes, Makefile, Dockerfile, CI, `docs/` (architecture, API, runbook, limitations), README assembly |
+| Member 2 (`@github`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | extraction, rule engine, baseline, batch extract/decide, evaluation, test predictions, rule tests; an early API draft |
+| Member 3 (`vijay-sb`) | [API & Production](docs/team/workstream-3-api-and-production.md) | API: app factory with routers, service layer and dependency injection, validated configuration, request-ID middleware and JSON logging, `/health` and `/version`, contract tests over HTTP, Schemathesis fuzzing, docs-drift test, Python 3.10 dependency fixes, Makefile, Dockerfile, CI, `docs/` (architecture, API, runbook, limitations), README assembly |
+
+**API & Production timeline.** Member 3 planned this workstream and started building it first, on the
+`api` branch from 00:46 on 15 December: the project `CLAUDE.md` and plan, validated configuration,
+JSON logging, pinned requirements and the review tooling in `.claude/`. An early API draft from Member 2
+reached `main` at 11:48. Member 3 rebased onto it and, through PRs #1–#5, built the API as it stands:
+app factory, routers, service layer and dependency injection, request IDs, contract tests, fuzzing,
+Makefile, Docker image, CI and the `docs/` folder. The commit history shows each step.
 
 Workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · Event guide: [docs/team/event-guide.md](docs/team/event-guide.md) · Delivery plan: [docs/team/delivery-plan.md](docs/team/delivery-plan.md) · Submission checklist: [docs/team/submission-checklist.md](docs/team/submission-checklist.md)

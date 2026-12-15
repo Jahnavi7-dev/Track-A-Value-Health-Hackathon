@@ -6,7 +6,7 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api import main, storage
+from src.api import deps, main, storage
 from src.api.logging_setup import JsonFormatter
 from src.api.middleware import request_id_from
 
@@ -28,6 +28,7 @@ def client(monkeypatch):
     storage.reset()
     with TestClient(main.app, raise_server_exceptions=False) as c:
         yield c
+    main.app.dependency_overrides.clear()
     storage.reset()
 
 
@@ -97,7 +98,7 @@ def test_crash_is_logged_with_id_and_traceback(client, monkeypatch, caplog):
     def boom(*args, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(main.engine, "decide", boom)
+    main.app.dependency_overrides[deps.get_decider] = lambda: boom
     with caplog.at_level(logging.INFO):
         r = client.post(f"/claims/{claim_id}/decide", headers={"X-Request-ID": "crash-1"})
     assert r.status_code == 500 and r.headers["X-Request-ID"] == "crash-1"

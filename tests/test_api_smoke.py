@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
-from src.api import main, storage
+from src.api import deps, main, storage
 from src.api.logging_setup import JsonFormatter
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +26,7 @@ def client(monkeypatch):
     storage.reset()
     with TestClient(main.app, raise_server_exceptions=False) as c:
         yield c
+    main.app.dependency_overrides.clear()
     storage.reset()
 
 
@@ -51,7 +52,7 @@ def test_health_without_a_database(client):
 
 def test_health_with_a_database_that_answers(client, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:secret@db.example:5432/claims")
-    monkeypatch.setattr(main, "_ping_database", lambda url: True)
+    main.app.dependency_overrides[deps.get_db_ping] = lambda: lambda url: True
     r = client.get("/health")
     assert r.status_code == 200 and r.json()["db"] == "ok"
 
@@ -79,7 +80,7 @@ def test_health_matrix(client, monkeypatch, backend, url, answers, status, body)
     monkeypatch.setattr(storage, "BACKEND", backend)
     if url:
         monkeypatch.setenv("DATABASE_URL", url)
-        monkeypatch.setattr(main, "_ping_database", lambda _url: answers)
+        main.app.dependency_overrides[deps.get_db_ping] = lambda: lambda _url: answers
     r = client.get("/health")
     assert (r.status_code, r.json()) == (status, body)
 
@@ -214,7 +215,11 @@ def test_unknown_route_is_json_404(client):
 
 def test_unexpected_error_is_500_json_without_traceback(client, monkeypatch):
     claim_id = submit(client, SUBMISSION).json()["claim_id"]
-    monkeypatch.setattr(main.engine, "decide", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom secret")))
+
+    def boom(claim, db):
+        raise RuntimeError("boom secret")
+
+    main.app.dependency_overrides[deps.get_decider] = lambda: boom
     r = client.post(f"/claims/{claim_id}/decide", headers={"X-Request-ID": "trace-500"})
     assert r.status_code == 500
     assert r.json() == {
