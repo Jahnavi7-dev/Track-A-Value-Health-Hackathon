@@ -11,7 +11,12 @@ code decides.**
 ## Components
 | Component | Location | Responsibility | Status |
 |---|---|---|---|
-| API | `src/api/main.py`, `schemas.py` | HTTP endpoints, input validation against `contracts/claim_submission.schema.json`, error handling | in repo |
+| API app | `src/api/main.py` | `create_app()`: middleware, error handlers, routers | in repo |
+| Routes | `src/api/routes/system.py`, `claims.py` | HTTP only: parse the request, call one service, return its result | in repo |
+| Services | `src/api/services.py` | What the API does, without HTTP: create a claim, decide and store, health rules | in repo |
+| Dependencies | `src/api/deps.py` | The injected collaborators: storage, extractor, decision engine, database ping | in repo |
+| Submission contract | `src/api/submission.py` | Validation against `contracts/claim_submission.schema.json`; bill text from PDFs | in repo |
+| Errors | `src/api/errors.py` | One JSON error shape for every status; 500s never show a traceback | in repo |
 | Request context | `src/api/middleware.py`, `logging_setup.py` | `X-Request-ID` on every response; JSON logs carrying the request ID | in repo |
 | Storage adapter | `src/api/storage.py` | The one place that decides where claims live; `/health` reports it | in repo (in-memory) |
 | Extraction | `src/extract/` | LLM extraction (Gemini, Groq or Ollama) validated against `claim.schema.json`, with cache and regex fallback; `pdf_to_text` | in repo |
@@ -43,6 +48,19 @@ Storage goes through one adapter (`storage.get_db()`), which returns an object w
 function signatures (`contracts/interfaces.md` §3). Today it is the in-memory store in
 `src/engine/fake_db.py`. When `src/db/queries.py` is merged, the swap is one line in
 `get_db()`, and `storage.BACKEND` becomes `postgres`.
+
+## API layers
+```
+routes/ (HTTP: paths, status codes, OpenAPI docs)
+   │  calls
+services.py (what the API does; no HTTP)
+   │  receives, through FastAPI Depends
+deps.py → storage.get_db() · extract_claim · engine.decide · ping_database
+```
+Routes never import the engine or the extractor directly. They get them from `deps.py`, so
+the production wiring is in one file, and tests replace a collaborator with
+`app.dependency_overrides[deps.get_decider] = ...` instead of patching module internals.
+The services are plain functions, unit-tested without HTTP (`tests/test_api_services.py`).
 
 ## Request handling
 Each request passes through `RequestContextMiddleware`, which assigns a request ID (the
