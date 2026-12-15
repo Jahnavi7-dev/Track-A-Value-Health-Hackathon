@@ -61,26 +61,40 @@ Why this split: deterministic rules give correct rule citations, can be unit-tes
 
 ## How to run
 
-**Requirements:** Python 3.10+, Docker, Git, `make`.
+**Requirements:** Python 3.10+, Git, `make`; Docker for the database. No LLM key needed.
 
 <!-- Version O: replace the clone URL below with the repo created from the starter template -->
 
 ```bash
 git clone https://github.com/Jahnavi7-dev/Track-A-Value-Health-Hackathon.git
 cd Track-A-Value-Health-Hackathon
-cp .env.example .env          # LLM_PROVIDER=none (regex only) by default; DATA_VERSION=O|T
-make setup                    # Postgres + schema, then the data for DATA_VERSION (see below), extract, load
+make doctor                   # checks Python 3.10+, git, Docker and free ports first
+make setup                    # .venv + pinned packages, .env from .env.example (LLM_PROVIDER=none),
+                              # Postgres + schema, then the data for DATA_VERSION (see below), extract, load
 make run                      # API on http://localhost:8000  (OpenAPI docs at /docs)
-make test                     # all automated tests
+make test                     # all automated tests, incl. API contract tests and fuzzing
 make decide                   # decide every claim and store decisions (actor='batch')
 make eval                     # accuracy on the dev set (read-only)
 make predict                  # test-set predictions file (read-only)
 ```
+If `python3` is older than 3.10: `make setup PYTHON=python3.10`. `make help` lists every target
+(`lint`, `fuzz`, `docker-build`, `docker-run`, `clean`, …). Database and data steps run once
+their files are in the repo; until then setup says which step was skipped, and the API keeps
+claims in memory. Details and troubleshooting: [runbook](docs/runbook.md).
+
+```bash
+curl -s localhost:8000/health        # {"status":"ok","db":...,"storage":...}
+curl -s localhost:8000/version       # {"commit_sha":"<short sha>","model_version":"rules-v1+regex"}
+curl -s -X POST localhost:8000/claims -H 'Content-Type: application/json' \
+     -d @contracts/samples/submission_example.json            # → {"claim_id":"CLM-0001","bill_ids":[...]}
+curl -s -X POST localhost:8000/claims/CLM-0001/decide          # → decision, rule_id, one-line reason
+```
+
+**Docker:** `make docker-build && make docker-run` (Python 3.10, non-root, `/version` shows the built commit).
 
 - **Version T:** generated claims, bills and labels are committed in `data/`; `make setup` loads them and only regenerates the 50K history (seeded).
 - **Version O:** the organisers' claims, bills, dev labels, history and (from 17:00) test set are committed as received in `data/provided/`; `make setup` imports and loads them.
 
-<!-- Member 3: keep these commands in sync with the Makefile -->
 
 ---
 
@@ -148,15 +162,18 @@ data/                 claims, bills, labels (committed); provided/ (O: organiser
                       history (T), extracted, cache (gitignored)
 db/                   schema, indexes, migrations, query plans
 scripts/              T: generation, split, history · O: import_provided, check_data · both: extract_all, load, decide_all, predict
-Makefile              setup, run, test, decide, eval, predict
+Makefile              the only entry point: doctor, setup, run, test, lint, fuzz, decide, eval, predict, docker
+Dockerfile            API image (Python 3.10, non-root, GIT_SHA for /version)
+.github/workflows/    CI: lint, tests (3.10 + 3.12, Postgres), fresh-clone run, Docker image
 src/
   db/                 database access (parameterised queries)
   extract/            LLM and regex extraction
   rules/              one module per policy rule
   engine/             decision engine
   eval/               evaluation
-  api/                FastAPI application
-tests/                automated tests
+  api/                FastAPI application, request-ID middleware, JSON logging, storage adapter
+  config.py           the only module that reads environment variables
+tests/                automated tests (rules, extraction, engine, API smoke, contract, fuzz, docs drift)
 predictions/          test-set predictions (T: our format; O: the organisers' template)
 docs/                 architecture, data model, API, evaluation, runbook, limitations
 DATA.md               data generation and split (Version T only)
@@ -187,6 +204,6 @@ CONTRIBUTING.md       branching, pull requests, merge order, file ownership
 |---|---|---|
 | Member 1 (`@github`) | [Data & Database](docs/team/workstream-1-data-and-database.md) | policy, data (T: synthetic data + sealed split; O: loaders + data-quality check), schema, cross-claim SQL, indexes |
 | Member 2 (`@github`) | [Extraction & Decision Engine](docs/team/workstream-2-extraction-and-engine.md) | extraction, rule engine, baseline, batch extract/decide, evaluation, test predictions, rule tests |
-| Member 3 (`@github`) | [API & Production](docs/team/workstream-3-api-and-production.md) | API, configuration, logging, test setup, Makefile, CI, documentation |
+| Member 3 (`vijaysb0613`) | [API & Production](docs/team/workstream-3-api-and-production.md) | API, owned from PR #1 (first version by Member 2): validated configuration, request-ID middleware and JSON logging, `/health` and `/version`, contract tests over HTTP, Schemathesis fuzzing, docs-drift test, Python 3.10 dependency fixes, Makefile, Dockerfile, CI, `docs/` (architecture, API, runbook, limitations), README assembly |
 
 Workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · Event guide: [docs/team/event-guide.md](docs/team/event-guide.md) · Delivery plan: [docs/team/delivery-plan.md](docs/team/delivery-plan.md) · Submission checklist: [docs/team/submission-checklist.md](docs/team/submission-checklist.md)
