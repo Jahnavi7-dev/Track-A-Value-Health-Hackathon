@@ -1,13 +1,21 @@
-# Pinned dependencies for the whole project (Python 3.10+). Install: make setup
-# Engine (extraction, rules, evaluation)
+# Pinned (==) for the whole project and tested on Python 3.10, the lowest version we support.
+# Owner: Member 3. Members 1 and 2 send their packages to add here. Install: make setup
+
+# Engine: extraction, rules, evaluation (Member 2)
 jsonschema==4.25.1      # validate LLM output, API input and decisions against contracts/*.schema.json
-pdfplumber==0.11.11     # pdf_to_text() for uploaded / provided PDF bills
+pdfplumber==0.11.10     # pdf_to_text(); 0.11.11 needs Pillow 13, which has no Python 3.10 build
 google-genai==1.47.0    # LLM_PROVIDER=gemini (LLM_PROVIDER=none needs no SDK)
 python-dotenv==1.2.4    # src/config.py loads .env without overriding real environment variables
-# API
-fastapi==0.168.1
-uvicorn==0.57.0
-psycopg[binary]==3.3.10 # /health pings DATABASE_URL; Member 1's src/db/queries.py uses it too
-# Tests
+
+# API (Member 3)
+fastapi==0.162.5       # 0.163+ needs Python 3.11
+uvicorn==0.54.0        # 0.55+ needs Python 3.11
+
+# Database (Member 1)
+psycopg[binary]==3.3.10 # /health pings DATABASE_URL; src/db/queries.py uses it too
+
+# Tests and lint
 pytest==8.4.2
+pytest-cov==7.1.0
 httpx==0.29.0           # FastAPI TestClient
+ruff==0.17.7
