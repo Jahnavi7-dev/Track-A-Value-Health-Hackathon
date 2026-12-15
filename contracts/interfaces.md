@@ -209,7 +209,7 @@ Who writes decisions:
 ### Member 3 → HTTP API (`src/api/main.py`)
 | Method | Path | Body / params | Returns |
 |---|---|---|---|
-| GET | `/health` | none | `{"status":"ok","db":"ok"}` (checks DB connection; 503 if down) |
+| GET | `/health` | none | `{"status":"ok","db":"ok","storage":"postgres"}` (checks DB connection with `SELECT 1`; 503 if down **and claims are stored in it**; with in-memory storage a down DB is reported as `"db":"down"` with 200) |
 | GET | `/version` | none | `{"commit_sha": "...", "model_version": "..."}` |
 | POST | `/claims` | `claim_submission.schema.json` | `{"claim_id": "...", "bill_ids": [...]}`. Flow: validate → `new_ids` → `pdf_to_text` for PDFs → `extract_bill` → `insert_claim` |
 | POST | `/claims/{claim_id}/decide` | none | decision.schema.json. Flow: `get_claim` → `decide` → `save_decision(actor='api')` |

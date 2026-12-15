@@ -17,6 +17,12 @@ from src.engine.bound_db import BoundDB
 
 BACKEND = "memory"  # "postgres" after the swap; shown by /health
 
+
+def uses_database() -> bool:
+    """True when claims live in Postgres, so the API cannot work without it (/health then returns 503)."""
+    return BACKEND == "postgres"
+
+
 _db: BoundDB | None = None
 _lock = threading.Lock()
 

@@ -12,7 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class HealthOut(BaseModel):
-    status: Literal["ok", "error"] = Field(description='"error" (with HTTP 503) when a configured database is down')
+    status: Literal["ok", "error"] = Field(
+        description='"error" (with HTTP 503) when claims are stored in the database and it is unavailable'
+    )
     db: Literal["ok", "down", "not_configured"] = Field(description="Result of SELECT 1 on DATABASE_URL")
     storage: str = Field(description='Where claims are stored: "memory" until the Postgres layer is merged')
 

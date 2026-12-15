@@ -21,7 +21,7 @@ Base URL: `http://localhost:8000`
 |---|---|
 | 404 | Unknown claim |
 | 422 | Invalid request body or parameters (wrong types, bad formats, unknown fields, a bill with neither or both of `raw_text`/`pdf_base64`). Missing claim-form fields are **not** an error: the claim is stored and R1 returns NEEDS_INFO |
-| 503 | Database unavailable |
+| 503 | `GET /health` only: claims are stored in the database (`storage: postgres`) and it is unavailable. With in-memory storage a database that is down is reported as `db: down` with status 200 |
 | 500 | Unexpected error. The body never contains a traceback; `detail` quotes the request ID, and the traceback is in the server log under that ID |
 
 Every error body is JSON `{"error": "<code>", "detail": ...}`.

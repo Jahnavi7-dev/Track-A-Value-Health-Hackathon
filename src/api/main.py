@@ -230,17 +230,21 @@ def _claim_or_404(db: BoundDB, claim_id: str) -> dict:
     response_model=HealthOut,
     tags=["service"],
     summary="Service and database status",
-    description="Pings the database with `SELECT 1` when `DATABASE_URL` is set. Returns **503** only when a "
-    "database is configured and doesn't answer. `storage` says where claims are kept.",
-    responses={503: {"model": HealthOut, "description": "A configured database is down"}},
+    description="Pings the database with `SELECT 1` when `DATABASE_URL` is set and reports the result in `db`. "
+    "Returns **503** only when the API cannot serve requests: the claims are stored in the database "
+    "(`storage` is `postgres`) and it doesn't answer. With `storage` = `memory` the database isn't used, so a "
+    "database that is down is reported (`db` = `down`) but the API is healthy (200).",
+    responses={503: {"model": HealthOut, "description": "Claims are stored in the database and it is down"}},
 )
 def health():
     url = get_settings().database_url
     if not url:
-        return {"status": "ok", "db": "not_configured", "storage": storage.BACKEND}
-    if _ping_database(url):
-        return {"status": "ok", "db": "ok", "storage": storage.BACKEND}
-    return JSONResponse(status_code=503, content={"status": "error", "db": "down", "storage": storage.BACKEND})
+        db = "not_configured"
+    else:
+        db = "ok" if _ping_database(url) else "down"
+    if db != "ok" and storage.uses_database():
+        return JSONResponse(status_code=503, content={"status": "error", "db": db, "storage": storage.BACKEND})
+    return {"status": "ok", "db": db, "storage": storage.BACKEND}
 
 
 @app.get(
