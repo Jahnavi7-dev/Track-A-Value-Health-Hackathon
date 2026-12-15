@@ -1,0 +1,14 @@
+-- find_duplicate_bill, history part, on claims_history_part: claim_date is in the key, so one partition is scanned
+Limit  (cost=8.31..8.32 rows=1 width=8) (actual time=0.035..0.036 rows=1 loops=1)
+  Buffers: shared hit=6
+  ->  Sort  (cost=8.31..8.32 rows=1 width=8) (actual time=0.035..0.035 rows=1 loops=1)
+        Sort Key: claims_history_part.history_id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=6
+        ->  Index Scan using claims_history_part_2024_04_vendor_bill_number_claim_date_a_idx on claims_history_part_2024_04 claims_history_part  (cost=0.28..8.30 rows=1 width=8) (actual time=0.022..0.023 rows=1 loops=1)
+              Index Cond: ((vendor = 'Vendor-165'::text) AND (bill_number = 'HIST-012989'::text) AND (claim_date = '2024-04-06'::date) AND (amount = 3120.54))
+              Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=398
+Planning Time: 0.575 ms
+Execution Time: 0.051 ms
