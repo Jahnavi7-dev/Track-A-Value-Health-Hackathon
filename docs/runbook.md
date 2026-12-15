@@ -108,10 +108,34 @@ has a Docker health check on `/health`.
 | `docker` | builds the image, runs it, checks `/health` and that it does not run as root |
 
 ## Deploy
-Not deployed at present. The image runs on any container host (Render, Railway, Fly.io):
-build from the `Dockerfile` with the build argument `GIT_SHA=<commit>`, expose port 8000, set the
-variables from `.env.example` in the host's settings (never commit them), and use `/health`
-as the health check. `/version` must show the last commit before the freeze.
+**Render**, from [`render.yaml`](../render.yaml) (a Blueprint): one web service, built from the
+`Dockerfile`, serves the API and the UI at the same URL. No CORS is needed, and the UI calls the
+API on the same host.
+
+1. **Create the service:** in the Render dashboard, go to **New → Blueprint**, pick this repository and
+   apply. The free plan is enough.
+2. **Automatic deploys:** Render builds every push to `main`, checks `/health`, then switches traffic to
+   the new build.
+3. **Check it:** `curl https://<service>.onrender.com/health` and `/version`. `commit_sha` is Render's
+   `RENDER_GIT_COMMIT`, cut to 7 characters, so after the last push before the freeze it must equal
+   `git rev-parse --short origin/main`.
+
+**How the deployment runs:**
+- **Port:** the container listens on `$PORT` (Render sets it; 8000 by default) and trusts the proxy's
+  forwarded headers.
+- **No database:** `DATABASE_URL` is not set, so claims live in memory. `/health` shows
+  `"storage":"memory"`, and claims are cleared by each deploy or restart. That's fine for a demo, and
+  every `/ui/?demo` run after a deploy shows 6/6.
+- **Database later:** create a Render PostgreSQL, set `DATABASE_URL`, and load `db/schema.sql`,
+  `db/migrations/*.sql` and the data (`scripts/load.py`) into it. The API then picks `postgres` by itself.
+- **No LLM:** `LLM_PROVIDER=none`, so no key is stored on Render. To use an LLM, set
+  `LLM_PROVIDER`, `LLM_MODEL` and `LLM_API_KEY` as secret environment variables in Render, never in
+  `render.yaml`.
+- **Cold starts:** a free-plan service sleeps after 15 minutes without traffic, and the first request
+  after that takes about a minute.
+
+**Other hosts (Railway, Fly.io):** use the same image. Build it with `--build-arg GIT_SHA=<commit>`, let the
+host set `PORT`, and use `/health` as the health check.
 
 ## Reset the database
 ```bash

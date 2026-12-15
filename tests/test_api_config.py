@@ -84,3 +84,18 @@ def test_env_example_lists_every_setting():
         "SEED",
     }
     assert read <= names, f"missing from .env.example: {sorted(read - names)}"
+
+
+@pytest.mark.parametrize(
+    ("git_sha", "render", "expected"),
+    [
+        ("1a2b3c4", "ffffffffffff", "1a2b3c4"),  # make run / docker build argument wins
+        ("unknown", "abcdef1234567", "abcdef1"),  # Docker default + Render: Render's commit, short
+        ("", "abcdef1234567", "abcdef1"),
+        ("", "", ""),  # neither: /version falls back to git in the repo
+    ],
+)
+def test_git_sha_from_build_or_render(monkeypatch, git_sha, render, expected):
+    monkeypatch.setenv("GIT_SHA", git_sha)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", render)
+    assert config.get_settings().git_sha == expected
