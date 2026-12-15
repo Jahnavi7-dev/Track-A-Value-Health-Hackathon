@@ -50,6 +50,33 @@ one for each claim in `data/labels/test_labels.csv`, with no repeats. Two runs g
 - **The test set is small.** One claim is about 3 percentage points. Several rules have only 1 or 2 test
   claims (table below).
 
+## LLM extraction check (Gemini)
+The published dev and test results use regex extraction, so judges can reproduce them without a key; with a
+key, set `LLM_PROVIDER=gemini`. To check the LLM path, we ran the six contract samples once through real
+Gemini extraction on 2026-12-15:
+
+```bash
+LLM_PROVIDER=gemini python -m src.eval.evaluate --split samples --system main --extract fresh
+```
+
+- **Model:** `gemini-3.5-flash-lite` (`model_version` `rules-v2+gemini-3.5-flash-lite`). The extraction cache
+  started empty, so every bill went to Gemini.
+- **Source:** all 7 bills were extracted by Gemini, and none fell back to regex.
+- **Fields:** 84 of 84 (100%) match the `extracted` blocks in `contracts/samples/`. That is 12 fields per bill;
+  `currency` is not compared because the sample blocks predate v1.1.
+- **Decisions:** 6 of 6 correct, with the right rule each time.
+- **Time:** 84.8 s for the run. Most of it is the default rate limit of 5 calls a minute (`LLM_RPM`). The run
+  made 8 calls: the first was refused with a 400 for its thinking setting and was retried without it.
+
+| Claim | Bills | Decision | Rule |
+|---|---|---|---|
+| CLM-9001 | 1 | APPROVE | R0 |
+| CLM-9002 | 2 | REJECT | R6 |
+| CLM-9003 | 1 | REJECT | R8 |
+| CLM-9004 | 1 | NEEDS_INFO | R10 |
+| CLM-9005 | 1 | NEEDS_INFO | R1 |
+| CLM-9006 | 1 | REJECT | R5 |
+
 ## Confusion matrix (test)
 Expense Claim Checker, sealed test set:
 
