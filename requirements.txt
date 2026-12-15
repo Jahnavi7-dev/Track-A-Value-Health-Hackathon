@@ -8,8 +8,8 @@ google-genai==1.47.0    # LLM_PROVIDER=gemini (LLM_PROVIDER=none needs no SDK)
 python-dotenv==1.2.4    # src/config.py loads .env without overriding real environment variables
 
 # API (Member 3)
-fastapi==0.168.1
-uvicorn==0.57.0
+fastapi==0.162.5       # 0.163+ needs Python 3.11
+uvicorn==0.54.0        # 0.55+ needs Python 3.11
 
 # Database (Member 1)
 psycopg[binary]==3.3.10 # /health pings DATABASE_URL; src/db/queries.py uses it too
