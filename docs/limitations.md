@@ -1,10 +1,22 @@
 # Known limitations
 
-<!-- Collected from all members. -->
+Collected from all members. Evaluation details: [evaluation.md](evaluation.md#where-the-system-fails).
 
-- **Synthetic data:** <!-- -->
-- **Small test set:** <!-- one claim ≈ 3 percentage points of accuracy -->
-- **LLM extraction:** <!-- non-determinism, rate limits; LLM_PROVIDER=none (regex only) is the default -->
+- **Synthetic data:** all 114 claims and the 50,000-row history come from our own seeded generator
+  ([DATA.md](../DATA.md)). The bills use a few fixed layouts with clear labels (`Total Amount:`,
+  `Bill Date:`), so they are much neater than real bills: no OCR noise, no handwriting, few odd formats.
+  The 100% dev and test scores show the system agrees with our own labels on our own formats, not that it
+  would handle real bills. We also wrote the policy, so a boundary case is labelled the way we read it.
+- **Small test set:** 34 sealed claims, so one claim is about 3 percentage points. Most rules have only
+  1–2 test claims each ([per-rule table](evaluation.md#accuracy-by-category-and-rule)), so a rule can pass
+  the test set and still have gaps.
+- **LLM extraction is not evaluated:** every reported number uses `LLM_PROVIDER=none` (regex only), the
+  default, so results are deterministic and need no key. The LLM path (Gemini, Groq or Ollama, with a
+  regex fallback per bill) is not deterministic and is rate-limited (`LLM_RPM`, 5/min on Gemini's free
+  tier). It is meant for bill layouts the regex doesn't know, and that case has no labelled data here.
+- **Regex extraction depends on layout:** it relies on labels such as `Total`, `Bill Date` and `Route:`.
+  A bill that words them differently gives a missing field, so the claim becomes NEEDS_INFO (R2) rather
+  than a wrong APPROVE. Category comes from keywords (a restaurant inside a hotel can be read as a hotel).
 - **PDF bills:** generated PDFs carry the text the generator rendered as `raw_text`, so the PDF-to-text step is only exercised by API uploads.
 - **Meal cap counts earlier claims whatever their decision:** an earlier claim's meals count towards the daily cap even if that claim was rejected, so a later claim can be rejected because of meals that were never reimbursed.
 - **Order dependence:** duplicates and the meal cap depend on `(submitted_on, claim_id)` order; the first copy of a bill is treated as the original.
