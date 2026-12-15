@@ -194,6 +194,13 @@ _MEAL_RE = re.compile(
 )
 
 _ALCOHOL_RE = re.compile(r"\b(?:beer|wine|whisk(?:e)?y|vodka|rum|liquor)\b", re.IGNORECASE)
+# A labelled field, as in "Alcohol: Yes" / "Alcoholic beverages - No".
+_ALCOHOL_FIELD_RE = re.compile(
+    r"\balcohol(?:ic)?(?:\s+(?:beverages?|drinks?))?\s*[:\-]\s*(?P<v>yes|y|true|no|n|false|nil|none)\b",
+    re.IGNORECASE,
+)
+# Route and pickup/drop lines name places ("Airport to Hotel"), not the kind of bill.
+_ROUTE_LINE_RE = re.compile(r"^\s*(?:route|pick[\s\-]?up|drop(?:[\s\-]?off)?|from|to)\b.*$", re.IGNORECASE | re.MULTILINE)
 
 _NIGHTS_RE = re.compile(r"\b(\d{1,2})\s*nights?\b|\bnights?\s*[:\-]?\s*(\d{1,2})\b", re.IGNORECASE)
 
@@ -205,7 +212,8 @@ _STATION_RE = re.compile(r"\brailway\b|\b(?:rly|railway|train)\s*(?:stn|station)
 
 def _category(text: str) -> str | None:
     # Order matters: a hotel bill may mention a trip; a train ticket shows a fare.
-    if _HOTEL_RE.search(text):
+    # Route lines are left out of the hotel check: a cab "Airport to Hotel" is still a cab.
+    if _HOTEL_RE.search(_ROUTE_LINE_RE.sub(" ", text)):
         return "hotel"
     if _TRAIN_RE.search(text):
         return "train"
@@ -262,6 +270,9 @@ def _currency(text: str) -> str | None:
 
 
 def _has_alcohol(text: str, category: str | None) -> bool | None:
+    field = _ALCOHOL_FIELD_RE.search(text)
+    if field:
+        return field["v"].lower() in ("yes", "y", "true")
     if _ALCOHOL_RE.search(text):
         return True
     # Only a meal bill can be said to have no alcohol; elsewhere it's unknown (R7 treats null as false).

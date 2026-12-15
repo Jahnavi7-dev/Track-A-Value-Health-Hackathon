@@ -66,18 +66,20 @@ stores each decision with `actor='batch'`.
 
 ## Evaluate
 ```bash
-make eval       # dev split; with no dev data yet, the six contract samples. Read-only.
+make eval       # dev split (80 claims); with no dev data, the six contract samples. Read-only.
 ```
 After changing the extraction prompt or `LLM_PROVIDER`, re-run extraction and loading
 (`make data`) before evaluating. Details: [evaluation](evaluation.md).
 
 ## Predict
 ```bash
-make predict    # runs scripts/predict.py (Member 2)
+make predict    # writes predictions/test_predictions.csv (Version T)
 ```
-`scripts/predict.py` is not in the repo yet; until it is, the target says so. As specified in
-`contracts/interfaces.md` §7, it writes `predictions/test_predictions.csv` under T and the
-organisers' template file under O.
+Under Version T this runs `python -m src.eval.evaluate --split test --system main --confirm-final`: it
+decides every claim in the sealed test split and writes one `claim_id,decision,rule_id` row per test claim.
+It also prints the test report, so **run it once, after all tuning**, and never change anything because of
+what it shows. The output is deterministic with `LLM_PROVIDER=none`. Under Version O the organisers'
+template needs `scripts/predict.py`, and the target says so if it's missing.
 
 ## Docker
 ```bash

@@ -132,8 +132,10 @@ eval:  ## evaluate on the dev split (falls back to the contract samples); never 
 decide:  ## decide every stored claim (stores decisions with actor='batch')
 	$(call run_if_present,scripts/decide_all.py,,Member 2)
 
-predict:  ## write the test-set predictions file (T: our format; O: the organisers' template)
-	$(call run_if_present,scripts/predict.py,,Member 2)
+predict:  ## write predictions/test_predictions.csv (T: the sealed test split; run once, after all tuning)
+	@if [ -f scripts/predict.py ]; then $(PY) scripts/predict.py; \
+	elif [ "$(DATA_VERSION)" = T ]; then $(PY) -m src.eval.evaluate --split test --system main --confirm-final; \
+	else echo "Version O: the organisers' template needs scripts/predict.py (Member 2)"; exit 1; fi
 
 docker-build:  ## build the API image (non-root; GIT_SHA baked in for /version)
 	docker build --build-arg GIT_SHA=$(GIT_SHA) -t $(IMAGE):$(GIT_SHA) -t $(IMAGE):latest .
