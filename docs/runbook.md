@@ -7,6 +7,16 @@
      Committed claims, bills and labels are loaded, never regenerated. -->
 ## Run
 ## Test
+```bash
+make test                                   # every automated test (pytest -q), no database or LLM key needed
+.venv/bin/pytest tests/test_api_contract.py # API responses checked against contracts/*.schema.json;
+                                            # the six contract samples replayed end to end over HTTP
+FUZZ_EXAMPLES=500 .venv/bin/pytest tests/test_api_fuzz.py   # deeper fuzz run (default 60 cases per endpoint)
+```
+`tests/test_api_fuzz.py` uses Schemathesis to generate requests from `/openapi.json`, valid and
+invalid, and fails on any 5xx, an undocumented status code, or a body that doesn't match
+the documented response. Runs are seeded, so a failure reproduces; the failure message
+includes a `curl` command for it.
 ## Decide all claims
 <!-- make decide: stores decisions with actor='batch'. -->
 ## Evaluate

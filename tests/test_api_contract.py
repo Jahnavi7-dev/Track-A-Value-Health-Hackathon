@@ -178,6 +178,11 @@ def test_errors_use_one_json_shape(client, method, path, body, status):
     assert "Traceback" not in r.text
 
 
+def test_405_lists_allowed_methods(client):
+    r = client.delete("/claims/CLM-0001")
+    assert r.status_code == 405 and r.headers["Allow"] == "GET"
+
+
 def test_invalid_json_body_is_422(client):
     r = client.post("/claims", content=b"{not json", headers={"Content-Type": "application/json"})
     assert r.status_code == 422 and problems(ERROR, r.json()) == []

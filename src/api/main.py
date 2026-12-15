@@ -113,7 +113,9 @@ async def _validation_error(request: Request, exc: RequestValidationError) -> JS
 @app.exception_handler(StarletteHTTPException)
 async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     names = {404: "not_found", 405: "method_not_allowed"}
-    return _error(exc.status_code, names.get(exc.status_code, "http_error"), exc.detail)
+    response = _error(exc.status_code, names.get(exc.status_code, "http_error"), exc.detail)
+    response.headers.update(exc.headers or {})  # e.g. the Allow header a 405 must carry (RFC 9110)
+    return response
 
 
 @app.exception_handler(Exception)
