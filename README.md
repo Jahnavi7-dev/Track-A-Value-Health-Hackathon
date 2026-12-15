@@ -105,6 +105,8 @@ a key. The sealed test set was run once, after all dev-set changes.
   Three extraction and field-check fixes, each with tests, took it to 100%.
 - **Predictions:** [`predictions/test_predictions.csv`](predictions/test_predictions.csv) has
   `claim_id,decision,rule_id`, one row per sealed test claim, written by `make predict`.
+- **With Gemini:** on the 6 contract samples, real Gemini extraction matched 84/84 fields and got 6/6
+  decisions right ([LLM extraction check](docs/evaluation.md#llm-extraction-check-gemini)).
 
 > **Read 100% with care.** The bills come from our own generator in a few clean layouts, and we wrote both
 > the policy and the labels. The score shows the system agrees with our labelling on our formats, not that
