@@ -94,8 +94,8 @@
       </div>
       <p class="muted">Submits every sample in <code>contracts/samples/</code> in submission order (so the
         duplicate in sample 6 meets its original first), decides each one, and compares the result with
-        <code>expected_decisions.csv</code>. Run it on a freshly started API: submitting the same bills again
-        is, correctly, a duplicate (R5).</p>
+        <code>expected_decisions.csv</code>. Run it once on a fresh database (<code>make db-reset</code>):
+        the API stores every claim, so submitting the same bills again is, correctly, a duplicate (R5).</p>
       <div id="demo-summary" class="demo-summary" hidden></div>
       <div class="table-wrap">
         <table id="demo-table" hidden>

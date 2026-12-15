@@ -299,7 +299,7 @@ async function runAllSamples() {
     const repeat = correct < created.length && tbody.textContent.includes("R5");
     summary.textContent = `${correct} / ${created.length} decisions and cited rules match expected_decisions.csv` +
       (repeat ? " · these bills were already submitted to this server, so R5 (duplicate) is the correct answer;" +
-        " restart the API for a clean run" : "");
+        " run `make db-reset` (or restart an in-memory API) for a clean run" : "");
     summary.className = `demo-summary ${correct === created.length ? "pass" : "fail"}`;
   } catch (error) {
     summary.textContent = error instanceof ApiError ? `API error ${error.status}: ${error.body?.error}` : `Failed: ${error.message}`;

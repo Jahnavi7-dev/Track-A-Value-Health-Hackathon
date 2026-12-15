@@ -43,9 +43,10 @@ curl localhost:8000/version     # {"commit_sha": "<git short SHA>", "model_versi
 `make run` sets `GIT_SHA` from `git rev-parse --short HEAD`, which `/version` reports.
 
 **UI:** open <http://localhost:8000/>. To present the system, open <http://localhost:8000/ui/?demo>:
-it runs the six contract samples on load and shows 6/6 against `expected_decisions.csv`. Use a
-freshly started API for that: the samples' bills are then new, while a second run correctly marks
-them as duplicates (R5).
+it runs the six contract samples on load and shows 6/6 against `expected_decisions.csv` (checked on
+the loaded database: the 114 committed claims don't change any sample's decision). Run it once on a
+fresh database (`make db-reset`, then restart the API). The claims are stored, so a second run
+correctly marks the same bills as duplicates (R5).
 
 ## Test
 ```bash
@@ -114,7 +115,7 @@ as the health check. `/version` must show the last commit before the freeze.
 
 ## Reset the database
 ```bash
-docker compose down -v && make setup   # drops the database volume, then schema + data again
+make db-reset   # drops the database volume, then db + schema + data again (asks first)
 ```
 Without a database the API keeps claims in memory, so restarting it resets them.
 
