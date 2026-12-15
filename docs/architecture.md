@@ -13,41 +13,33 @@ The same diagram as in the [README](../README.md#architecture): the API path, an
 builds the data and the evaluation.
 
 ```mermaid
-flowchart TB
-    subgraph RUN["1 · Request path: FastAPI"]
-        direction TB
-        U["Client or UI<br/>POST /claims<br/>POST /claims/{id}/decide"]
-        EXT["Extraction<br/>Gemini, regex fallback<br/>cache + rate limiter"]
-        ENG["Rule engine<br/>R1 to R16, fixed precedence"]
-        OUT["Decision + one-line reason<br/>APPROVE · REJECT · NEEDS_INFO"]
-        U --> EXT --> ENG --> OUT
+flowchart LR
+    subgraph online["Online: the API"]
+        API["FastAPI: /claims, /decide, /health, /version, /docs, /ui"]
+        BILL["Bill (.txt or .pdf)"]
+        EXT["Extraction: LLM with regex fallback, cache, rate limiter"]
+        PG[("PostgreSQL: claims, bills")]
+        HIST[("claims_history: 50K rows")]
+        SQL["SQL cross-claim checks: meal-cap aggregate, duplicate partial unique index"]
+        ENG["Rule engine: R1 to R16, fixed precedence"]
+        AUD["Decision + audit_log, one transaction"]
+        API --> BILL --> EXT --> PG --> ENG
+        HIST --> SQL
+        PG --> SQL --> ENG
+        ENG --> AUD --> PG
+        AUD --> API
     end
-
-    subgraph DB["2 · PostgreSQL 16"]
-        direction TB
-        T1[("claims + bills")]
-        T2[("claims_history<br/>50,000 rows")]
-        T3[("decisions + audit_log")]
-        T1 ~~~ T2
+    subgraph offline["Offline: data and evaluation"]
+        GEN["scripts/generate_claims"]
+        SPLIT["split: dev and sealed test"]
+        LOAD["extract_all + load"]
+        EVAL["evaluate: dev, then test once"]
+        PRED["predictions/test_predictions.csv"]
+        GEN --> SPLIT --> EVAL --> PRED
+        SPLIT --> LOAD
     end
-
-    subgraph OFF["3 · Offline: data and evaluation"]
-        direction LR
-        GEN["generate_claims<br/>seeded"] --> SPLIT["split<br/>dev + sealed test"] --> EVAL["evaluate<br/>dev, then test once"] --> PRED["test_predictions.csv"]
-    end
-
-    EXT -- "store claim" --> T1
-    T1 -. "meal-cap SUM<br/>duplicate index" .-> ENG
-    T2 -. "history lookups" .-> ENG
-    OUT -- "one transaction" --> T3
-    SPLIT -- "load" --> T1
-
-    classDef api fill:#e8f0fe,stroke:#4a6fd8,color:#1a1a1a
-    classDef db fill:#e6f4ea,stroke:#2e8b57,color:#1a1a1a
-    classDef off fill:#fef7e0,stroke:#c9a227,color:#1a1a1a
-    class U,EXT,ENG,OUT api
-    class T1,T2,T3 db
-    class GEN,SPLIT,EVAL,PRED off
+    LOAD -- "claims" --> PG
+    LOAD -- "COPY 50K" --> HIST
 ```
 
 ## Components
@@ -72,17 +64,17 @@ flowchart TB
 
 ## Data flow (API)
 ```mermaid
-flowchart TB
-  C[Client] -->|POST /claims| V[Validate against<br/>claim_submission.schema.json]
+flowchart LR
+  C[Client] -->|POST /claims| V[Validate against claim_submission.schema.json]
   V -->|422 on bad input| C
-  V --> P[pdf_to_text<br/>for PDF bills]
-  P --> X[extract:<br/>LLM, regex fallback]
-  X --> I[insert_claim:<br/>duplicate flag]
-  I --> S[(Storage: PostgreSQL;<br/>memory without a database)]
+  V --> P[pdf_to_text for PDF bills]
+  P --> X[extract: LLM, regex fallback]
+  X --> I[insert_claim: duplicate flag]
+  I --> S[(Storage: PostgreSQL; memory without a database)]
   C -->|POST /claims/id/decide| G[get_claim]
   S --> G
-  G --> D[decide: rules + precedence,<br/>read-only]
-  D --> SD[save_decision:<br/>decision + audit, actor=api]
+  G --> D[decide: rules + precedence, read-only]
+  D --> SD[save_decision: decision + audit, actor=api]
   SD --> S
   D -->|decision.schema.json| C
 ```
