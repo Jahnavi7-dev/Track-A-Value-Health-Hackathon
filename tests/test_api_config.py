@@ -10,7 +10,7 @@ from src import config
 
 @pytest.fixture
 def clean_env(monkeypatch):
-    for name in ("DATABASE_URL", "DATA_VERSION", "SEED", "LOG_LEVEL"):
+    for name in ("DATABASE_URL", "DATA_VERSION", "SEED", "LOG_LEVEL", "GIT_SHA"):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
 
@@ -29,6 +29,7 @@ def test_defaults(clean_env):
         ("SEED", "0", "seed", 0),
         ("SEED", "7", "seed", 7),
         ("DATABASE_URL", "postgresql://u:p@h:5432/d", "database_url", "postgresql://u:p@h:5432/d"),
+        ("GIT_SHA", " 377a0a0 ", "git_sha", "377a0a0"),
     ],
 )
 def test_values_are_read_and_normalised(clean_env, name, raw, field, expected):

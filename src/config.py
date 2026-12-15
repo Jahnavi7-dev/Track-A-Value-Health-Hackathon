@@ -54,6 +54,7 @@ class Settings:
     database_url: str = ""
     data_version: str = DEFAULT_DATA_VERSION
     seed: int = DEFAULT_SEED
+    git_sha: str = ""  # set by `make run` / the Docker build, never by hand; /version reports it
 
     def __repr__(self) -> str:  # never show the API key or the DB password in logs or tracebacks
         return (
@@ -61,7 +62,7 @@ class Settings:
             f"llm_api_key={'<set>' if self.llm_api_key else '<empty>'}, log_level={self.log_level!r}, "
             f"llm_concurrency={self.llm_concurrency}, llm_rpm={self.llm_rpm}, "
             f"database_url={'<set>' if self.database_url else '<empty>'}, "
-            f"data_version={self.data_version!r}, seed={self.seed})"
+            f"data_version={self.data_version!r}, seed={self.seed}, git_sha={self.git_sha!r})"
         )
 
     def require_database_url(self) -> str:
@@ -95,6 +96,7 @@ def get_settings() -> Settings:
         database_url=_str("DATABASE_URL"),
         data_version=_choice("DATA_VERSION", DEFAULT_DATA_VERSION, DATA_VERSIONS, str.upper),
         seed=_int("SEED", DEFAULT_SEED, minimum=0),
+        git_sha=_str("GIT_SHA"),
     )
 
 

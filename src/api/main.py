@@ -14,7 +14,6 @@ import functools
 import hashlib
 import json
 import logging
-import os
 import shutil
 import subprocess
 from datetime import date
@@ -253,7 +252,7 @@ def health():
     "else `unknown`. `model_version` is the rules version plus the extraction model.",
 )
 def version():
-    return {"commit_sha": os.environ.get("GIT_SHA", "").strip() or _git_sha(), "model_version": engine.MODEL_VERSION}
+    return {"commit_sha": get_settings().git_sha or _git_sha(), "model_version": engine.MODEL_VERSION}
 
 
 @app.post(
